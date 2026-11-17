@@ -11,8 +11,8 @@ from StockPrism.components.agent import (
 
 class TestAgent(unittest.TestCase):
     def test_tools_count(self):
-        # 16 tools configured
-        self.assertEqual(len(ALL_TOOLS), 16)
+        # 17 tools configured (including Phase 2 get_technical_signals)
+        self.assertEqual(len(ALL_TOOLS), 17)
 
     @patch.dict("os.environ", {"OPENAI_API_KEY": "", "GROQ_API_KEY": "", "GEMINI_API_KEY": ""}, clear=True)
     def test_is_agent_configured_empty(self):

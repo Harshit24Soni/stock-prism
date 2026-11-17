@@ -699,3 +699,34 @@ def get_ticker(company_name: str):
     except Exception as e:
         logger.error(f"Failed to retrieve ticker of {clean_name}: {str(e)}")
         return f"Error: Failed to retrieve ticker for {clean_name}. Please try again later."
+
+
+# --------------------------------------------------------------------------------
+# Tool 17: Deterministic Technical Signals & Indicators
+# --------------------------------------------------------------------------------
+@tool(
+    "get_technical_signals",
+    description=(
+        "Returns deterministic mathematical technical indicators (SMA 20/50/200, EMA 20/50, "
+        "RSI 14, MACD, ATR 14, Volume Ratio) and transparent strategy signals "
+        "(BUY CANDIDATE, SELL CANDIDATE, HOLD, AVOID, UNAVAILABLE) for a given stock ticker. "
+        "Never invent indicator values; use the exact calculated numbers returned by this tool."
+    ),
+)
+def get_technical_signals(ticker: str):
+    logger.info(f"Computing Technical Signals of {ticker}")
+    if not ticker or not isinstance(ticker, str) or not ticker.strip():
+        return "Error: Invalid ticker provided. Please provide a valid ticker symbol."
+
+    clean_sym = ticker.strip().upper()
+    try:
+        from StockPrism.signals.engine import analyze_stock_signals
+        res = analyze_stock_signals(clean_sym)
+        return res.model_dump()
+    except TimeoutError:
+        logger.warning(f"Technical signal lookup for {clean_sym} timed out.")
+        return f"Error: Technical signal lookup for {clean_sym} timed out. Please try again later."
+    except Exception as e:
+        logger.error(f"Failed to calculate technical signals for {clean_sym}: {e}")
+        return f"Error: Failed to evaluate technical signals for {clean_sym}: {str(e)}"
+

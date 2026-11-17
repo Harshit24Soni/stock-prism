@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessageChunk
 from langgraph.errors import GraphRecursionError
 from openai import RateLimitError
-from main import app
+from main import app, escape_for_custommarkdown
 
 
 class TestAPI(unittest.TestCase):
@@ -86,6 +86,39 @@ class TestAPI(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             expected = f"<custommarkdown>{''.join(chunks)}</custommarkdown>"
             self.assertEqual(response.text, expected)
+
+    def test_escape_for_custommarkdown_helper(self):
+        self.assertEqual(
+            escape_for_custommarkdown("RSI (14) | 24.92 | Deeply oversold (<30)"),
+            "RSI (14) | 24.92 | Deeply oversold (&lt;30)",
+        )
+        self.assertEqual(
+            escape_for_custommarkdown("P&L statement with R&D expenses"),
+            "P&amp;L statement with R&amp;D expenses",
+        )
+        self.assertEqual(
+            escape_for_custommarkdown("Price < EMA20 & MACD < 0"),
+            "Price &lt; EMA20 &amp; MACD &lt; 0",
+        )
+
+    @patch("main.is_agent_configured", return_value=True)
+    def test_chat_streaming_escapes_xml_tags(self, mock_is_configured):
+        async def mock_astream(*args, **kwargs):
+            yield AIMessageChunk(content="| RSI (14) | 24.92 | Deeply oversold (<30) |\n"), None
+            yield AIMessageChunk(content="| 20-EMA | 64.05 | Price < EMA20 & P&L positive |"), None
+
+        with patch("main.agent.astream", side_effect=mock_astream):
+            payload = {
+                "prompt": {"content": "Check indicators", "id": "msg-xml", "role": "user"},
+                "threadId": "thread-xml",
+            }
+            response = self.client.post("/api/chat", json=payload)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("&lt;30)", response.text)
+            self.assertIn("Price &lt; EMA20", response.text)
+            self.assertIn("P&amp;L positive", response.text)
+            # Ensure the raw problematic <30 does NOT appear in the streamed XML payload
+            self.assertNotIn("<30", response.text)
 
     @patch("main.is_agent_configured", return_value=True)
     def test_chat_streaming_error_framing(self, mock_is_configured):

@@ -1,18 +1,85 @@
 import os
-import contextlib
+import re
+import uuid
+import asyncio
+import hashlib
+from contextlib import asynccontextmanager
+from typing import Optional
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessageChunk
 from langgraph.errors import GraphRecursionError
 from openai import RateLimitError
 from config.config import RequestObject
-from StockPrism.components.agent import agent, is_agent_configured, get_effective_llm_config
+from StockPrism.components.agent import agent, build_agent, is_agent_configured, get_effective_llm_config
 from StockPrism.utils.logger import get_logger
+from StockPrism.api.market import router as market_router
+from StockPrism.api.signals import router as signals_router
+from StockPrism.api.threads import router as threads_router
+from StockPrism.storage.database import db_manager
+from StockPrism.storage.migrator import run_migrations
+from StockPrism.storage.checkpointer import init_checkpointer, close_checkpointer
+from StockPrism.storage.repository import StorageRepository
+from StockPrism.storage.locks import get_thread_lock, release_thread_lock_if_empty
 
 logger = get_logger(__name__)
-app = FastAPI(title="Stock Prism API", version="1.0.0")
+HEX_64_REGEX = re.compile(r"^[0-9a-fA-F]{64}$")
+
+SYSTEM_PROMPT = (
+    "You are a professional stock market analyst. For every user query, determine "
+    "which specific tool can provide the needed data. Be targeted and efficient: call only the "
+    "1-2 tools directly required to answer the specific question (e.g. price, profile, news, or technical signals), "
+    "rather than chaining multiple redundant tools. If the user does not provide an exact stock ticker, "
+    "use get_ticker to resolve it first. Always use the resolved ticker symbol for subsequent tool calls. "
+    "When asked about technical setups, moving averages, RSI, MACD, or whether a stock is a BUY CANDIDATE / SELL CANDIDATE / HOLD / AVOID, "
+    "call get_technical_signals to obtain the deterministic mathematical calculations and transparent rules. "
+    "Never invent, hallucinate, or alter technical indicator values or generate arbitrary confidence percentages; "
+    "faithfully report and explain the structured evidence, risks, and invalidation levels provided by the engine. "
+    "If any tool returns an error, times out, or indicates no data is available, do NOT retry the same "
+    "tool with variations or fabricate data; simply explain what was found and what was unavailable. "
+    "Provide clear, concise, and structured answers."
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Lifecycle manager for application database, migrations, and LangGraph checkpointer."""
+    logger.info("Initializing Stock Prism storage and checkpointer...")
+    try:
+        await db_manager.initialize()
+        await run_migrations(db_manager)
+        checkpointer = await init_checkpointer(db_manager)
+
+        # Rebuild agent with durable checkpointer and system prompt
+        global agent
+        agent = build_agent(checkpointer=checkpointer, system_prompt=SYSTEM_PROMPT)
+        logger.info("Durable agent checkpointer initialized successfully.")
+    except Exception as e:
+        logger.critical(f"Database/checkpointer initialization failed: {e}", exc_info=True)
+        await db_manager.close()
+        raise SystemExit(1) from e
+
+    yield
+
+    logger.info("Closing database and checkpointer connections...")
+    try:
+        await close_checkpointer()
+    except Exception as e:
+        logger.error(f"Error closing checkpointer: {e}")
+    try:
+        await db_manager.close()
+    except Exception as e:
+        logger.error(f"Error closing database manager: {e}")
+
+
+app = FastAPI(title="Stock Prism API", version="1.0.0", lifespan=lifespan)
+
+# Mount Routers
+app.include_router(market_router, prefix="/api/market", tags=["market"])
+app.include_router(signals_router, prefix="/api/signals", tags=["signals"])
+app.include_router(threads_router, prefix="/api/threads", tags=["threads"])
 
 # --------------------------------------------------------------------------------
 # CORS Configuration
@@ -29,7 +96,6 @@ if env_origins.strip():
 else:
     allowed_origins = default_origins
 
-# If wildcard is requested, credentials must be disabled per CORS specification
 allow_credentials = "*" not in allowed_origins
 
 app.add_middleware(
@@ -64,18 +130,6 @@ else:
     logger.info("Langfuse credentials not supplied. Tracing disabled.")
 
 
-SYSTEM_PROMPT = (
-    "You are a professional stock market analyst. For every user query, determine "
-    "which specific tool can provide the needed data. Be targeted and efficient: call only the "
-    "1-2 tools directly required to answer the specific question (e.g. price, profile, or news), "
-    "rather than chaining multiple redundant tools. If the user does not provide an exact stock ticker, "
-    "use get_ticker to resolve it first. Always use the resolved ticker symbol for subsequent tool calls. "
-    "If any tool returns an error, times out, or indicates no data is available, do NOT retry the same "
-    "tool with variations or fabricate data; simply explain what was found and what was unavailable. "
-    "Provide clear, concise, and structured answers."
-)
-
-
 # --------------------------------------------------------------------------------
 # Endpoints
 # --------------------------------------------------------------------------------
@@ -93,97 +147,191 @@ async def health_check():
     }
 
 
+def escape_for_custommarkdown(text: str) -> str:
+    """
+    Escape XML-sensitive characters (& and <) for the GenUI XML stream parser.
+    Thesys GenUI SDK uses htmlparser2 with { xmlMode: true, decodeEntities: true }.
+    """
+    return text.replace("&", "&amp;").replace("<", "&lt;")
+
+
+def extract_clean_prompt(raw_text: str) -> str:
+    """Extract clean user text for agent and title without XML framing."""
+    if "<content" in raw_text and "</content>" in raw_text:
+        match = re.search(r"<content[^>]*>(.*?)</content>", raw_text, re.DOTALL)
+        if match:
+            text = match.group(1).strip()
+            return (
+                text.replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", '"')
+                .replace("&#39;", "'")
+            )
+    return raw_text
+
+
 @app.post("/api/chat")
-async def chat(request: RequestObject):
+async def chat(request: RequestObject, x_session_token: Optional[str] = Header(None)):
     thread_id = request.threadId or "default_thread"
+
+    # Validate or compute session hash
+    if x_session_token:
+        if not HEX_64_REGEX.match(x_session_token):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid 64-character hexadecimal X-Session-Token header.",
+            )
+        session_hash = hashlib.sha256(x_session_token.encode("utf-8")).hexdigest()
+    else:
+        # Backward compatibility for legacy tests without X-Session-Token
+        session_hash = hashlib.sha256(f"legacy_{thread_id}".encode("utf-8")).hexdigest()
+
+    # Thread concurrency guard
+    thread_lock = await get_thread_lock(thread_id)
+    if thread_lock.locked():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A prompt is currently being processed for this conversation. Please wait for it to complete.",
+        )
+
     recursion_limit = int(os.getenv("AGENT_RECURSION_LIMIT", "20"))
     config = {
         "configurable": {"thread_id": thread_id},
         "recursion_limit": recursion_limit,
     }
 
+    # Record user message and initialize assistant placeholder
+    repo = StorageRepository(db_manager)
+    try:
+        raw_prompt = request.prompt.content if hasattr(request.prompt, "content") else str(request.prompt)
+        clean_prompt = extract_clean_prompt(raw_prompt)
+
+        # Check / create thread if it does not exist
+        existing_thread = await repo.get_thread(thread_id, session_hash)
+        if not existing_thread:
+            title = (clean_prompt[:45] + "...") if len(clean_prompt) > 45 else clean_prompt
+            await repo.create_thread(thread_id, session_hash, title or "New Conversation")
+
+        prompt_id = getattr(request.prompt, "id", None) or f"msg_{uuid.uuid4()}"
+        await repo.create_message(
+            message_id=prompt_id,
+            thread_id=thread_id,
+            role="user",
+            content=raw_prompt,
+            status="completed",
+        )
+
+        asst_msg_id = request.responseId or f"resp_{uuid.uuid4()}"
+        await repo.create_message(
+            message_id=asst_msg_id,
+            thread_id=thread_id,
+            role="assistant",
+            content="",
+            status="streaming",
+        )
+    except Exception as e:
+        logger.warning(f"Could not persist pre-chat message record: {e}")
+        asst_msg_id = request.responseId or f"resp_{uuid.uuid4()}"
+
     async def generate():
+        # Acquire per-thread lock for the stream's duration
+        await thread_lock.acquire()
+
         # Check if agent is configured with a valid API key
         if not is_agent_configured():
-            yield (
+            unconfigured_msg = (
                 "<custommarkdown>\n\n⚠️ **AI Model Not Configured**\n\n"
                 "Please configure a free API key in your `.env` file to enable analysis:\n"
                 "- **Groq (100% Free, Recommended):** Set `GROQ_API_KEY=gsk_...` in `.env` (Get from https://console.groq.com/)\n"
                 "- **Google AI Studio (100% Free):** Set `GEMINI_API_KEY=AIzaSy...` in `.env` (Get from https://aistudio.google.com/)\n"
                 "- **OpenAI / Custom:** Set `OPENAI_API_KEY=...` in `.env`\n\n</custommarkdown>"
             )
+            try:
+                await repo.update_message(asst_msg_id, unconfigured_msg, "completed")
+            except Exception:
+                pass
+            finally:
+                thread_lock.release()
+                await release_thread_lock_if_empty(thread_id)
+
+            yield unconfigured_msg
             return
 
         span = None
         generation = None
         custom_markdown_opened = False
+        full_response = ""
+        msg_status = "completed"
 
         try:
-            # Start Langfuse span if available
+            prompt_text = request.prompt.content if hasattr(request.prompt, "content") else str(request.prompt)
             if langfuse_client:
                 span = langfuse_client.start_observation(
                     as_type="span",
                     name="chat-request",
-                    input=request.prompt.content,
+                    input=prompt_text,
                     metadata={"user_id": thread_id},
                 )
                 generation = langfuse_client.start_observation(
                     as_type="generation",
                     name="agent-stream",
                     model=os.getenv("LLM_MODEL", "agentic-workflow"),
-                    input=request.prompt.content,
+                    input=prompt_text,
                 )
 
             # Emit opening custommarkdown tag for GenUI XML parser
             yield "<custommarkdown>"
             custom_markdown_opened = True
-            full_response = ""
+
             async for token, _ in agent.astream(
                 {
                     "messages": [
-                        SystemMessage(content=SYSTEM_PROMPT),
-                        HumanMessage(content=request.prompt.content),
+                        HumanMessage(content=clean_prompt),
                     ]
                 },
                 stream_mode="messages",
                 config=config,
             ):
-                # Filter to stream only assistant AI message chunks to the user
-                # (Prevents raw internal ToolMessage outputs from dumping into chat)
                 if not isinstance(token, AIMessageChunk) and getattr(token, "type", "") not in ("ai", "AIMessageChunk"):
                     continue
 
                 content = token.content
                 if isinstance(content, str) and content:
                     full_response += content
-                    yield content
+                    yield escape_for_custommarkdown(content)
                 elif isinstance(content, list):
                     for part in content:
                         if isinstance(part, str):
                             full_response += part
-                            yield part
+                            yield escape_for_custommarkdown(part)
                         elif isinstance(part, dict) and "text" in part:
                             text_piece = part["text"]
                             full_response += text_piece
-                            yield text_piece
+                            yield escape_for_custommarkdown(text_piece)
 
-            # Fallback if model executed tools but yielded no assistant text
             if not full_response:
-                yield "The requested data has been processed, but no additional commentary was generated. Please ask a specific question if you need more details."
+                fallback = "The requested data has been processed, but no additional commentary was generated. Please ask a specific question if you need more details."
+                full_response = fallback
+                yield fallback
 
-            # Emit closing custommarkdown tag
             yield "</custommarkdown>"
             custom_markdown_opened = False
 
-            logger.info(f"Analysis completed and stream finalized ({len(full_response)} characters delivered).")
-
-            # Finalize Langfuse observations
             if generation:
                 generation.end(output=full_response)
             if span:
                 span.end(output="Request completed successfully")
 
+        except asyncio.CancelledError:
+            msg_status = "interrupted"
+            logger.warning(f"Client disconnected during generation for thread {thread_id}")
+            if custom_markdown_opened and not full_response.endswith("</custommarkdown>"):
+                full_response += "\n\n*(Analysis stopped)*</custommarkdown>"
+            raise
+
         except GraphRecursionError as e:
+            msg_status = "error"
             logger.warning(f"Agent reached recursion limit ({recursion_limit}): {e}")
             if generation:
                 generation.end(status_message=str(e), level="WARNING")
@@ -191,23 +339,23 @@ async def chat(request: RequestObject):
                 span.end(status_message=str(e), level="WARNING")
             if not custom_markdown_opened:
                 yield "<custommarkdown>"
-            yield (
+            err_msg = (
                 "\n\n⚠️ **Analysis Limit Reached:** "
                 "The analysis completed its maximum allowable retrieval steps to protect responsiveness. "
                 "Please query a more specific metric or topic."
             )
+            full_response += err_msg
+            yield err_msg
             yield "</custommarkdown>"
 
         except RateLimitError as e:
+            msg_status = "error"
             headers = getattr(getattr(e, "response", None), "headers", {}) or {}
             retry_after = headers.get("retry-after") or headers.get("Retry-After")
             req_id = headers.get("x-request-id") or headers.get("request-id")
-
-            # Extract provider error body/message safely
             err_msg = getattr(e, "message", None) or str(e) or ""
             err_lower = err_msg.lower()
 
-            # Determine whether the specific limit is confirmed from error body or headers
             rem_tokens = headers.get("x-ratelimit-remaining-tokens")
             rem_requests = headers.get("x-ratelimit-remaining-requests")
 
@@ -218,15 +366,13 @@ async def chat(request: RequestObject):
             elif "requests per minute" in err_lower or "rpm" in err_lower:
                 limit_desc = "requests-per-minute quota (RPM)"
             else:
-                # Neutral rate-limit message when specific cause is not confirmed
                 limit_desc = "rate limit"
 
-            # Sanitized log: include request ID and confirmed details without credentials
             log_detail = f" [{limit_desc}]" if limit_desc != "rate limit" else ""
             retry_log = f" | Retry-After: {retry_after}s" if retry_after else ""
             req_log = f" | Request ID: {req_id}" if req_id else ""
             logger.warning(
-                f"Groq Rate Limit (429){log_detail}{req_log}{retry_log} | Detail: {err_msg}"
+                f"Rate Limit (429){log_detail}{req_log}{retry_log} | Detail: {err_msg}"
             )
 
             if generation:
@@ -244,13 +390,13 @@ async def chat(request: RequestObject):
             if not custom_markdown_opened:
                 yield "<custommarkdown>"
 
-            if limit_desc != "rate limit":
-                yield f"\n\n⚠️ **Rate Limit Exceeded (429):** Provider {limit_desc} reached.{wait_str}{req_str}"
-            else:
-                yield f"\n\n⚠️ **Rate Limit Exceeded (429):** Provider rate limit reached.{wait_str}{req_str}"
+            rate_msg = f"\n\n⚠️ **Rate Limit Exceeded (429):** Provider {limit_desc} reached.{wait_str}{req_str}"
+            full_response += rate_msg
+            yield rate_msg
             yield "</custommarkdown>"
 
         except Exception as e:
+            msg_status = "error"
             logger.error(f"Error during chat generation: {e}")
             if generation:
                 generation.end(status_message=str(e), level="ERROR")
@@ -262,18 +408,42 @@ async def chat(request: RequestObject):
 
             err_str = str(e)
             if "404" in err_str:
-                yield (
+                out_err = (
                     f"\n\n⚠️ **Model Error (404):** The model is unavailable or does not exist.\n"
                     f"Please check your `GROQ_MODEL` setting in `.env` (Default: `openai/gpt-oss-120b`).\n"
                     f"Details: {err_str}"
                 )
             elif "401" in err_str:
-                yield "\n\n⚠️ **Authentication Error (401):** Your API key was rejected. Please verify the key in your `.env` file."
+                out_err = "\n\n⚠️ **Authentication Error (401):** Your API key was rejected. Please verify the key in your `.env` file."
             elif "429" in err_str:
-                yield "\n\n⚠️ **Rate Limit Exceeded (429):** Provider rate limit reached. Please wait a few moments before trying again."
+                out_err = "\n\n⚠️ **Rate Limit Exceeded (429):** Provider rate limit reached. Please wait a few moments before trying again."
             else:
-                yield f"\n\n[Error encountered while generating analysis: {err_str}]"
+                out_err = f"\n\n[Error encountered while generating analysis: {escape_for_custommarkdown(err_str)}]"
+
+            full_response += out_err
+            yield out_err
             yield "</custommarkdown>"
+
+        finally:
+            # Shielded state persistence
+            async def _finalize():
+                try:
+                    final_content = full_response
+                    if not final_content.startswith("<custommarkdown>"):
+                        final_content = f"<custommarkdown>{final_content}"
+                    if not final_content.endswith("</custommarkdown>"):
+                        final_content = f"{final_content}</custommarkdown>"
+
+                    await repo.update_message(asst_msg_id, final_content, msg_status)
+                    await repo.touch_thread(thread_id)
+                except Exception as save_err:
+                    logger.warning(f"Could not finalize message record {asst_msg_id}: {save_err}")
+                finally:
+                    if thread_lock.locked():
+                        thread_lock.release()
+                    await release_thread_lock_if_empty(thread_id)
+
+            await asyncio.shield(_finalize())
 
     return StreamingResponse(
         generate(),

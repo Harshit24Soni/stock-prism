@@ -1,0 +1,278 @@
+import React, { useState, useEffect } from 'react'
+import {
+  fetchStockQuote,
+  fetchStockHistory,
+  fetchTechnicalSignal,
+  type StockQuoteResponse,
+  type HistoricalPoint,
+  type TechnicalSignalResponse,
+} from '../services/marketApi'
+import { watchlistService } from '../services/watchlistService'
+import { PriceChart, type Timeframe } from './PriceChart'
+import { TechnicalSignalCard } from './TechnicalSignalCard'
+
+interface StockDetailProps {
+  symbol: string
+  onClose?: () => void
+  onAskAI?: (promptText: string) => void
+  onWatchlistChanged?: () => void
+}
+
+export const StockDetail: React.FC<StockDetailProps> = ({
+  symbol,
+  onClose,
+  onAskAI,
+  onWatchlistChanged,
+}) => {
+  const [quote, setQuote] = useState<StockQuoteResponse | null>(null)
+  const [historyPoints, setHistoryPoints] = useState<HistoricalPoint[]>([])
+  const [period, setPeriod] = useState<Timeframe>('1mo')
+
+  const [signalData, setSignalData] = useState<TechnicalSignalResponse | null>(null)
+  const [loadingQuote, setLoadingQuote] = useState(true)
+  const [loadingHistory, setLoadingHistory] = useState(true)
+  const [loadingSignal, setLoadingSignal] = useState(true)
+
+  const [errorQuote, setErrorQuote] = useState<string | null>(null)
+  const [errorHistory, setErrorHistory] = useState<string | null>(null)
+  const [errorSignal, setErrorSignal] = useState<string | null>(null)
+
+  const [isWatched, setIsWatched] = useState(() => watchlistService.isWatched(symbol))
+  const [currentSymbol, setCurrentSymbol] = useState(symbol)
+  const [currentPeriod, setCurrentPeriod] = useState(period)
+
+  // Adjust state during render when props change (React-recommended pattern)
+  if (currentSymbol !== symbol) {
+    setCurrentSymbol(symbol)
+    setQuote(null)
+    setHistoryPoints([])
+    setSignalData(null)
+    setLoadingQuote(true)
+    setLoadingHistory(true)
+    setLoadingSignal(true)
+    setErrorQuote(null)
+    setErrorHistory(null)
+    setErrorSignal(null)
+    setIsWatched(watchlistService.isWatched(symbol))
+  }
+
+  if (currentPeriod !== period) {
+    setCurrentPeriod(period)
+    setLoadingHistory(true)
+    setErrorHistory(null)
+  }
+
+  // Fetch Quote
+  useEffect(() => {
+    let isCancelled = false
+    const controller = new AbortController()
+
+    fetchStockQuote(symbol, controller.signal)
+      .then(data => {
+        if (!isCancelled) {
+          setQuote(data)
+          setLoadingQuote(false)
+        }
+      })
+      .catch(err => {
+        if (!isCancelled) {
+          if (err instanceof DOMException && err.name === 'AbortError') return
+          setErrorQuote(err.message || 'Failed to fetch quote')
+          setLoadingQuote(false)
+        }
+      })
+
+    return () => {
+      isCancelled = true
+      controller.abort()
+    }
+  }, [symbol])
+
+  // Fetch History on symbol or period change
+  useEffect(() => {
+    let isCancelled = false
+    const controller = new AbortController()
+
+    fetchStockHistory(symbol, period, controller.signal)
+      .then(data => {
+        if (!isCancelled) {
+          setHistoryPoints(data.points || [])
+          setLoadingHistory(false)
+        }
+      })
+      .catch(err => {
+        if (!isCancelled) {
+          if (err instanceof DOMException && err.name === 'AbortError') return
+          setErrorHistory(err.message || 'Failed to fetch history')
+          setLoadingHistory(false)
+        }
+      })
+
+    return () => {
+      isCancelled = true
+      controller.abort()
+    }
+  }, [symbol, period])
+
+  // Fetch Technical Signals on symbol change
+  useEffect(() => {
+    let isCancelled = false
+    const controller = new AbortController()
+
+    fetchTechnicalSignal(symbol, controller.signal)
+      .then(data => {
+        if (!isCancelled) {
+          setSignalData(data)
+          setLoadingSignal(false)
+        }
+      })
+      .catch(err => {
+        if (!isCancelled) {
+          if (err instanceof DOMException && err.name === 'AbortError') return
+          setErrorSignal(err.message || 'Failed to fetch technical signals')
+          setLoadingSignal(false)
+        }
+      })
+
+    return () => {
+      isCancelled = true
+      controller.abort()
+    }
+  }, [symbol])
+
+  const toggleWatchlist = () => {
+    if (isWatched) {
+      watchlistService.removeFromWatchlist(symbol)
+      setIsWatched(false)
+    } else {
+      watchlistService.addToWatchlist({
+        symbol,
+        name: quote?.name || symbol,
+        exchange: quote?.exchange || 'NSE',
+        currency: quote?.currency || 'INR',
+      })
+      setIsWatched(true)
+    }
+    if (onWatchlistChanged) {
+      onWatchlistChanged()
+    }
+  }
+
+  const handleAskAI = () => {
+    if (onAskAI) {
+      onAskAI(`Analyze ${quote?.name || symbol} (${symbol}) technical setup, price trends, and key risk factors.`)
+    }
+  }
+
+  const currSymbol = quote?.currency === 'USD' ? '$' : '₹'
+  const isPositive = (quote?.change || 0) >= 0
+
+  return (
+    <div className="prism-stock-detail">
+      {/* Header Bar */}
+      <div className="prism-stock-detail__header">
+        <div className="prism-stock-detail__title-area">
+          {onClose && (
+            <button className="prism-back-btn" onClick={onClose} title="Back to overview">
+              ← Back
+            </button>
+          )}
+          <div>
+            <h1 className="prism-stock-title">
+              {loadingQuote ? 'Loading...' : (quote?.name || symbol)}
+            </h1>
+            <div className="prism-stock-tags">
+              <span className="prism-badge prism-badge--symbol">{symbol}</span>
+              {quote && <span className="prism-badge prism-badge--exchange">{quote.exchange}</span>}
+              {quote && <span className="prism-badge prism-badge--curr">{quote.currency}</span>}
+            </div>
+          </div>
+        </div>
+
+        <div className="prism-stock-detail__actions">
+          <button
+            className={`prism-btn ${isWatched ? 'prism-btn--watched' : 'prism-btn--secondary'}`}
+            onClick={toggleWatchlist}
+          >
+            {isWatched ? '✓ In Watchlist' : '★ Add to Watchlist'}
+          </button>
+
+          {onAskAI && (
+            <button className="prism-btn prism-btn--primary" onClick={handleAskAI}>
+              💬 Ask AI Assistant
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Quote Price Bar */}
+      {quote && (
+        <div className="prism-quote-strip">
+          <div className="prism-quote-strip__price-box">
+            <span className="prism-quote-strip__price">
+              {currSymbol}{quote.price.toFixed(2)}
+            </span>
+            <div
+              className={`prism-pill ${
+                isPositive ? 'prism-pill--positive' : 'prism-pill--negative'
+              }`}
+            >
+              <span>{isPositive ? '▲' : '▼'}</span>
+              <span>
+                {isPositive ? '+' : ''}{quote.change.toFixed(2)} ({isPositive ? '+' : ''}{quote.percent_change.toFixed(2)}%)
+              </span>
+            </div>
+          </div>
+
+          <div className="prism-quote-strip__metrics">
+            <div className="prism-metric-item">
+              <span className="prism-metric-item__label">Open</span>
+              <span className="prism-metric-item__val">{currSymbol}{quote.open?.toFixed(2) || '—'}</span>
+            </div>
+            <div className="prism-metric-item">
+              <span className="prism-metric-item__label">Day High</span>
+              <span className="prism-metric-item__val">{currSymbol}{quote.day_high?.toFixed(2) || '—'}</span>
+            </div>
+            <div className="prism-metric-item">
+              <span className="prism-metric-item__label">Day Low</span>
+              <span className="prism-metric-item__val">{currSymbol}{quote.day_low?.toFixed(2) || '—'}</span>
+            </div>
+            <div className="prism-metric-item">
+              <span className="prism-metric-item__label">Prev Close</span>
+              <span className="prism-metric-item__val">{currSymbol}{quote.previous_close?.toFixed(2) || '—'}</span>
+            </div>
+            <div className="prism-metric-item">
+              <span className="prism-metric-item__label">Timestamp</span>
+              <span className="prism-metric-item__val">{quote.timestamp.split(' ')[1] || quote.timestamp}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {errorQuote && (
+        <div className="prism-alert prism-alert--error">
+          <span>⚠️ {errorQuote}</span>
+        </div>
+      )}
+
+      {/* Interactive Price Chart */}
+      <PriceChart
+        symbol={symbol}
+        points={historyPoints}
+        currency={quote?.currency}
+        selectedPeriod={period}
+        onSelectPeriod={setPeriod}
+        loading={loadingHistory}
+        error={errorHistory}
+      />
+
+      {/* Phase 2: Deterministic Technical Signals */}
+      <TechnicalSignalCard
+        signalData={signalData}
+        loading={loadingSignal}
+        error={errorSignal}
+        onAskAI={onAskAI}
+      />
+    </div>
+  )
+}

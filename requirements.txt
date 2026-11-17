@@ -8,3 +8,7 @@ yfinance
 langchain
 langchain-core
 langfuse
+aiosqlite>=0.20.0
+langgraph-checkpoint-sqlite>=3.0.0
+psycopg[binary,pool]>=3.2.0
+langgraph-checkpoint-postgres>=3.2.0

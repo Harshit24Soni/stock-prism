@@ -1,53 +1,1156 @@
-/* CSS Custom Properties */
+/* Stock Prism - Phase 1 Market Dashboard & Research Platform Styles */
+
 :root {
-  --bg-primary: rgba(10, 10, 15, 0.98);
-  --bg-secondary: rgba(20, 20, 30, 0.95);
-  --bg-hover: rgba(30, 30, 45, 0.98);
-  --border-color: rgba(255, 255, 255, 0.15);
-  --border-hover: rgba(255, 255, 255, 0.25);
-  --text-primary: rgba(255, 255, 255, 0.95);
-  --text-secondary: rgba(255, 255, 255, 0.85);
-  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.2);
-  --shadow-md: 0 8px 20px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 12px 24px rgba(0, 0, 0, 0.4);
-  --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  --bg-app: #08090e;
+  --bg-card: #10121a;
+  --bg-card-hover: #161824;
+  --bg-nav: rgba(12, 14, 22, 0.92);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-hover: rgba(255, 255, 255, 0.18);
+  --border-focus: rgba(99, 102, 241, 0.6);
+  --text-main: #f1f5f9;
+  --text-dim: #94a3b8;
+  --text-muted: #64748b;
+  --brand-blue: #3b82f6;
+  --brand-blue-hover: #2563eb;
+  --color-pos: #10b981;
+  --color-pos-bg: rgba(16, 185, 129, 0.12);
+  --color-neg: #f43f5e;
+  --color-neg-bg: rgba(244, 63, 94, 0.12);
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.45);
+  --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-/* Base Styles */
-html,
-body {
+* {
+  box-sizing: border-box;
+}
+
+html, body {
   margin: 0;
   padding: 0;
   height: 100%;
-  /* Use dvh for better mobile support */
-  min-height: 100dvh;
-  overflow: hidden;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  /* Prevent white space on mobile keyboard */
-  position: fixed;
-  width: 100%;
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
 }
 
 #root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* App Root Layout */
+.prism-app-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background-color: var(--bg-app);
+}
+
+/* Navbar */
+.prism-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 2rem;
+  background: var(--bg-nav);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.prism-navbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.prism-navbar__logo-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 1.25rem;
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.35);
+}
+
+.prism-navbar__titles {
+  display: flex;
+  flex-direction: column;
+}
+
+.prism-navbar__title {
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #ffffff;
+}
+
+.prism-navbar__subtitle {
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  letter-spacing: 0.02em;
+}
+
+.prism-navbar__nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.prism-navbar__tab {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.prism-navbar__tab:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+}
+
+.prism-navbar__tab--active {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #60a5fa;
+  font-weight: 600;
+}
+
+.prism-navbar__status-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.75rem;
+}
+
+.prism-status-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.prism-status-indicator--open {
+  background-color: var(--color-pos);
+  box-shadow: 0 0 8px var(--color-pos);
+}
+
+.prism-status-indicator--closed {
+  background-color: var(--text-muted);
+}
+
+.prism-status-label {
+  color: var(--text-dim);
+}
+
+/* Main Content Area */
+.prism-main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Dashboard Layout */
+.prism-dashboard-layout {
+  max-width: 1240px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.prism-dashboard-search-row {
+  width: 100%;
+}
+
+/* Search Component */
+.prism-search {
+  position: relative;
+  width: 100%;
+}
+
+.prism-search__input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 0 1rem;
+  transition: var(--transition);
+}
+
+.prism-search__input-wrapper:focus-within {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+}
+
+.prism-search__icon {
+  font-size: 1rem;
+  margin-right: 0.75rem;
+  color: var(--text-muted);
+}
+
+.prism-search__input {
+  flex: 1;
+  height: 48px;
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-size: 0.95rem;
+  outline: none;
+}
+
+.prism-search__input::placeholder {
+  color: var(--text-muted);
+}
+
+.prism-search__clear {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+}
+
+.prism-search__dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: #12141f;
+  border: 1px solid var(--border-hover);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+.prism-search__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.prism-search__item:hover, .prism-search__item:focus {
+  background: rgba(59, 130, 246, 0.1);
+  outline: none;
+}
+
+.prism-search__item-left {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.prism-search__symbol {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #60a5fa;
+}
+
+.prism-search__name {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.prism-search__item-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.prism-search__badge {
+  font-size: 0.7rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.prism-search__hint {
+  font-size: 0.7rem;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.1);
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+}
+
+.prism-search__no-results {
+  padding: 1rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+/* Market Overview Section */
+.prism-market-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.prism-market-overview__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.prism-section-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.prism-section-subtitle {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.text-status-open {
+  color: var(--color-pos);
+}
+
+.text-status-closed {
+  color: #f59e0b;
+}
+
+.prism-market-overview__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.25rem;
+}
+
+.prism-index-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 1.25rem;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: var(--transition);
+}
+
+.prism-index-card:hover {
+  border-color: var(--border-hover);
+  background: var(--bg-card-hover);
+}
+
+.prism-index-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.prism-index-card__name {
+  display: block;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.prism-index-card__symbol {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.prism-index-card__body {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.prism-index-card__price {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.prism-index-card__change {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.text-change-pos {
+  color: var(--color-pos);
+}
+
+.text-change-neg {
+  color: var(--color-neg);
+}
+
+.prism-index-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+  padding-top: 0.5rem;
+}
+
+.prism-market-overview__attribution {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+/* Directional Pill Badges */
+.prism-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.prism-pill--positive {
+  background: var(--color-pos-bg);
+  color: var(--color-pos);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.prism-pill--negative {
+  background: var(--color-neg-bg);
+  color: var(--color-neg);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+}
+
+/* Buttons */
+.prism-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1.1rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.prism-btn--primary {
+  background: var(--brand-blue);
+  color: #fff;
+}
+
+.prism-btn--primary:hover {
+  background: var(--brand-blue-hover);
+}
+
+.prism-btn--secondary {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  border-color: var(--border-subtle);
+}
+
+.prism-btn--secondary:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.prism-btn--watched {
+  background: rgba(251, 191, 36, 0.15);
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+.prism-btn--ghost {
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--border-subtle);
+}
+
+.prism-btn--ghost:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+/* Stock Detail Card */
+.prism-stock-detail {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  box-shadow: var(--shadow-card);
+}
+
+.prism-stock-detail__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.prism-stock-detail__title-area {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.prism-back-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-dim);
+  border-radius: 6px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.prism-stock-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.prism-stock-tags {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+
+.prism-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+}
+
+.prism-badge--symbol {
+  background: rgba(59, 130, 246, 0.15);
+  color: #93c5fd;
+}
+
+.prism-badge--exchange {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-dim);
+}
+
+.prism-badge--curr {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+}
+
+.prism-stock-detail__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Quote Strip */
+.prism-quote-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.prism-quote-strip__price-box {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.prism-quote-strip__price {
+  font-size: 2rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.prism-quote-strip__metrics {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  flex-wrap: wrap;
+}
+
+.prism-metric-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.prism-metric-item__label {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.prism-metric-item__val {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+/* Price Chart Card */
+.prism-chart-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  background: #0d0e15;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 1.25rem;
+}
+
+.prism-chart-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.prism-chart-card__symbol {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.prism-chart-card__subtitle {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  display: block;
+}
+
+.prism-timeframe-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 0.2rem;
+  border-radius: 8px;
+}
+
+.prism-timeframe-btn {
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.35rem 0.65rem;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.prism-timeframe-btn:hover {
+  color: #ffffff;
+}
+
+.prism-timeframe-btn--active {
+  background: var(--brand-blue);
+  color: #ffffff;
+}
+
+.prism-chart-card__canvas-wrapper {
+  position: relative;
+  width: 100%;
+  height: 340px;
+}
+
+.prism-svg-chart {
   width: 100%;
   height: 100%;
+  overflow: visible;
 }
 
-.app-container {
+.prism-grid-line {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-dasharray: 4 4;
+}
+
+.prism-grid-label {
+  fill: var(--text-muted);
+  font-size: 11px;
+  font-family: inherit;
+}
+
+.prism-crosshair-line {
+  stroke: rgba(255, 255, 255, 0.3);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.prism-point--pos {
+  fill: var(--color-pos);
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+
+.prism-point--neg {
+  fill: var(--color-neg);
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+
+.prism-chart-tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: #171924;
+  border: 1px solid var(--border-hover);
+  border-radius: 6px;
+  padding: 0.45rem 0.65rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  font-size: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  z-index: 10;
+}
+
+.prism-chart-tooltip__date {
+  color: var(--text-muted);
+}
+
+.prism-chart-tooltip__price {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.prism-chart-tooltip__vol {
+  color: var(--text-dim);
+}
+
+.prism-chart-card__footer {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.prism-chart-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(13, 14, 21, 0.75);
+  color: var(--text-dim);
+  font-size: 0.875rem;
+}
+
+/* Watchlist Layout */
+.prism-watchlist-layout {
+  max-width: 1240px;
   width: 100%;
-  height: 100vh;
-  /* Use dvh for mobile viewport */
-  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 3rem;
+}
+
+.prism-watchlist-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.prism-watchlist-page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.prism-watchlist-table-wrapper {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  box-shadow: var(--shadow-card);
+}
+
+.prism-watchlist-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.prism-watchlist-table th {
+  background: rgba(255, 255, 255, 0.03);
+  padding: 0.85rem 1.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.prism-watchlist-table td {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.prism-watchlist-row {
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.prism-watchlist-row:hover {
+  background: var(--bg-card-hover);
+}
+
+.prism-watchlist-symbol-cell {
+  display: flex;
+  flex-direction: column;
+}
+
+.prism-symbol-bold {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.prism-company-sub {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.prism-price-val {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.prism-remove-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+}
+
+.prism-remove-btn:hover {
+  color: var(--color-neg);
+  background: var(--color-neg-bg);
+}
+
+.prism-empty-watchlist {
+  text-align: center;
+  padding: 4rem 1.5rem;
+  background: var(--bg-card);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.prism-empty-icon {
+  font-size: 2.5rem;
+  color: var(--text-muted);
+}
+
+/* AI Research Chat Tab Container */
+.prism-chat-tab-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 65px);
+  position: relative;
+  overflow: hidden;
+}
+
+.prism-chat-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
   overflow: hidden;
   position: relative;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-.app-container * {
-  font-family: inherit !important;
+/* Option B Chat Controls Bar */
+.prism-chat-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 1.25rem;
+  background: rgba(13, 15, 23, 0.95);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border-subtle);
+  z-index: 20;
+  gap: 1rem;
 }
 
-/* Recommendations Overlay */
+.prism-chat-controls__dropdown-container {
+  position: relative;
+  flex: 1;
+  max-width: 380px;
+}
+
+.prism-chat-controls__trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.45rem 0.85rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-main);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: var(--transition);
+  text-align: left;
+}
+
+.prism-chat-controls__trigger:hover,
+.prism-chat-controls__trigger--open {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: var(--border-hover);
+}
+
+.prism-chat-controls__trigger-icon {
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.prism-chat-controls__trigger-title {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prism-chat-controls__chevron {
+  font-size: 0.65rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.prism-chat-controls__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  min-width: 280px;
+  max-width: 440px;
+  background: #111420;
+  border: 1px solid var(--border-hover);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  z-index: 100;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.prism-chat-controls__menu-header {
+  padding: 0.6rem 0.85rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.prism-chat-controls__menu-list {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.prism-chat-controls__menu-empty {
+  padding: 1.25rem 1rem;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.prism-chat-controls__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.85rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.prism-chat-controls__item:hover {
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.prism-chat-controls__item--selected {
+  background: rgba(59, 130, 246, 0.14);
+  border-left: 3px solid var(--brand-blue);
+}
+
+.prism-chat-controls__item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  overflow: hidden;
+  flex: 1;
+}
+
+.prism-chat-controls__item-title {
+  font-size: 0.85rem;
+  color: #fff;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prism-chat-controls__item-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.prism-chat-controls__count-badge {
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+}
+
+.prism-chat-controls__delete-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.75rem;
+  padding: 0.25rem;
+  border-radius: 4px;
+  transition: var(--transition);
+  opacity: 0.6;
+}
+
+.prism-chat-controls__delete-btn:hover {
+  color: var(--color-neg);
+  opacity: 1;
+  background: var(--color-neg-bg);
+}
+
+/* Prominent New Chat Button */
+.prism-chat-controls__new-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 1rem;
+  background: linear-gradient(135deg, var(--brand-blue) 0%, #2563eb 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+  flex-shrink: 0;
+}
+
+.prism-chat-controls__new-btn:hover {
+  filter: brightness(1.1);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.45);
+}
+
+.prism-chat-controls__new-icon {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+/* Chat Canvas & SDK Geometry Overrides */
+.prism-chat-canvas {
+  flex: 1;
+  height: 100%;
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Override Crayon SDK hardcoded 100dvh to fix double scrollbars */
+.prism-chat-canvas .crayon-shell-container,
+.prism-chat-canvas [class*="shell-container"] {
+  height: 100% !important;
+  max-height: 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 0 !important;
+  position: relative !important;
+}
+
+/* Hide permanent Crayon SDK sidebar to enforce single horizontal top nav */
+.prism-chat-canvas aside,
+.prism-chat-canvas .crayon-sidebar,
+.prism-chat-canvas [class*="sidebar"] {
+  display: none !important;
+  width: 0 !important;
+  min-width: 0 !important;
+}
+
+/* Message list dedicated scroll container */
+.prism-chat-canvas .crayon-message-list,
+.prism-chat-canvas [class*="message-list"],
+.prism-chat-canvas [class*="scroll-area"] {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+}
+
+/* Pinned composer input */
+.prism-chat-canvas .crayon-composer,
+.prism-chat-canvas [class*="composer"],
+.prism-chat-canvas form {
+  flex-shrink: 0 !important;
+}
+
+
+/* Recommendation Overlays */
 .recommendations-overlay {
   position: relative;
   z-index: 10;
@@ -59,7 +1162,6 @@ body {
   padding: 0 1rem;
 }
 
-/* Recommendations Container */
 .recommendations-container {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -67,131 +1169,463 @@ body {
   width: 100%;
 }
 
-/* Recommendation Box */
 .recommendation-box {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  background: rgba(20, 22, 34, 0.95);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  padding: 1rem;
+  padding: 0.85rem 1rem;
   cursor: pointer;
-  transition: var(--transition-smooth);
-  backdrop-filter: blur(10px);
+  transition: var(--transition);
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
-  position: relative;
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
 }
 
-/* Gradient overlay effect */
-.recommendation-box::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(135deg,
-      rgba(255, 255, 255, 0.08) 0%,
-      transparent 100%);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  pointer-events: none;
-}
-
-.recommendation-box:hover::before {
-  opacity: 1;
-}
-
-/* Hover state - GPU accelerated */
 .recommendation-box:hover {
-  background: var(--bg-hover);
+  background: var(--bg-card-hover);
   border-color: var(--border-hover);
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-lg);
-}
-
-/* Active state */
-.recommendation-box:active {
   transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
 }
 
-/* Focus state for accessibility */
-.recommendation-box:focus {
-  outline: 2px solid rgba(99, 102, 241, 0.5);
-  outline-offset: 2px;
-}
-
-/* Recommendation Icon */
 .recommendation-icon {
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   flex-shrink: 0;
-  line-height: 1;
-  filter: grayscale(0.2);
-  transition: filter 0.3s ease, transform 0.3s ease;
 }
 
-.recommendation-box:hover .recommendation-icon {
-  filter: grayscale(0);
-  transform: scale(1.1);
-}
-
-/* Recommendation Text */
 .recommendation-text {
   margin: 0;
-  color: var(--text-secondary);
-  font-size: 0.8125rem;
+  color: var(--text-main);
+  font-size: 0.8rem;
   line-height: 1.4;
-  flex: 1;
-  transition: color 0.3s ease;
   font-weight: 500;
 }
 
-.recommendation-box:hover .recommendation-text {
-  color: var(--text-primary);
+/* Alerts */
+.prism-alert {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
 }
 
-/* Responsive Design */
+.prism-alert--warning {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #fbbf24;
+}
+
+.prism-alert--error {
+  background: var(--color-neg-bg);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+  color: var(--color-neg);
+}
+
+/* Responsive adjustments */
 @media (max-width: 768px) {
+  .prism-navbar {
+    padding: 0.75rem 1rem;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .prism-navbar__nav {
+    width: 100%;
+    justify-content: space-around;
+  }
+
+  .prism-navbar__status-badge {
+    display: none;
+  }
+
+  .prism-dashboard-layout {
+    padding: 1rem;
+    gap: 1.25rem;
+  }
+
+  .prism-market-overview__cards {
+    grid-template-columns: 1fr;
+  }
+
+  .prism-stock-detail__header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .prism-quote-strip {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
   .recommendations-container {
     grid-template-columns: 1fr;
-    gap: 0.5rem;
-  }
-
-  .recommendation-box {
-    padding: 0.875rem;
-  }
-
-  .recommendation-icon {
-    font-size: 1.25rem;
-  }
-
-  .recommendation-text {
-    font-size: 0.8125rem;
-  }
-
-  .recommendations-overlay {
-    padding: 0 0.75rem;
   }
 }
 
-/* Tablet breakpoint */
-@media (min-width: 769px) and (max-width: 1024px) {
-  .recommendations-overlay {
-    max-width: 700px;
+/* ==============================================================================
+   PHASE 2: DETERMINISTIC TECHNICAL SIGNAL ENGINE STYLES
+   ============================================================================== */
+
+.prism-signal-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin-top: 1rem;
+}
+
+.prism-signal-card--loading {
+  min-height: 200px;
+  justify-content: center;
+  align-items: center;
+}
+
+.prism-signal-loading-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--text-dim);
+  font-size: 0.95rem;
+}
+
+.prism-signal-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.prism-signal-meta-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.prism-signal-category-tag {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  letter-spacing: 0.05em;
+}
+
+.prism-signal-version-tag {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+}
+
+.prism-signal-timestamp-tag {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  display: flex;
+  align-items: center;
+}
+
+.prism-signal-title {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0;
+}
+
+/* Big Signal Badges */
+.prism-signal-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1.25rem;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.prism-signal-badge--buy {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(5, 150, 105, 0.4));
+  color: #34d399;
+  border: 1.5px solid #10b981;
+}
+
+.prism-signal-badge--sell {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.25), rgba(185, 28, 28, 0.4));
+  color: #f87171;
+  border: 1.5px solid #ef4444;
+}
+
+.prism-signal-badge--hold {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.25), rgba(180, 83, 9, 0.4));
+  color: #fbbf24;
+  border: 1.5px solid #f59e0b;
+}
+
+.prism-signal-badge--avoid {
+  background: linear-gradient(135deg, rgba(147, 51, 234, 0.25), rgba(107, 33, 168, 0.4));
+  color: #c084fc;
+  border: 1.5px solid #a855f7;
+}
+
+.prism-signal-badge--unavailable {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Indicators Grid */
+.prism-signal-indicators-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1rem;
+}
+
+.prism-signal-metric-tile {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.prism-signal-metric-tile__title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.5rem;
+}
+
+.prism-signal-metric-tile__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.prism-signal-metric-subrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.85rem;
+}
+
+.prism-signal-metric-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.35rem 0;
+}
+
+.prism-signal-metric-hero-val {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.prism-bold-val {
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.prism-signal-metric-subbadge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+}
+
+.prism-subbadge--positive {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.prism-subbadge--warning {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.prism-subbadge--info {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+.prism-subbadge--neutral {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+}
+
+.prism-text-micro {
+  font-size: 0.72rem;
+}
+
+/* Breakdown Grid */
+.prism-signal-breakdown-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+}
+
+@media (max-width: 768px) {
+  .prism-signal-breakdown-grid {
+    grid-template-columns: 1fr;
   }
 }
 
-/* Smooth animations */
-@media (prefers-reduced-motion: reduce) {
+.prism-signal-evidence-card {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+}
 
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+.prism-signal-section-heading {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0;
+  margin-bottom: 0.75rem;
+}
+
+.prism-indicator-bullet {
+  font-size: 0.75rem;
+}
+
+.prism-bullet--green {
+  color: #10b981;
+}
+
+.prism-bullet--amber {
+  color: #f59e0b;
+}
+
+.prism-bullet--red {
+  color: #ef4444;
+}
+
+.prism-signal-list {
+  list-style: disc;
+  padding-left: 1.25rem;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--text-body);
+  line-height: 1.45;
+}
+
+.prism-signal-list--invalidation {
+  list-style: square;
+}
+
+.prism-signal-invalidation-box {
+  background: rgba(239, 68, 68, 0.04);
+  border: 1px solid rgba(239, 68, 68, 0.2);
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+}
+
+.prism-signal-quality-note {
+  background: rgba(245, 158, 11, 0.05);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+  border-radius: 6px;
+  padding: 0.6rem 0.9rem;
+  font-size: 0.8rem;
+  color: #fbbf24;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.prism-signal-quality-title {
+  font-weight: 700;
+}
+
+.prism-signal-toggle-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.prism-signal-rules-panel {
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 1rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+}
+
+@media (max-width: 640px) {
+  .prism-signal-rules-panel {
+    grid-template-columns: 1fr;
   }
+}
+
+.prism-signal-rules-heading {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+}
+
+.prism-rules-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.prism-rule-tag {
+  font-size: 0.75rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  font-family: monospace;
+}
+
+.prism-rule-tag--satisfied {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.prism-rule-tag--unsatisfied {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.prism-signal-disclaimer {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 0.75rem;
+  line-height: 1.4;
 }

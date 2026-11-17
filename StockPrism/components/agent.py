@@ -20,6 +20,7 @@ from StockPrism.utils.tools import (
     get_analyst_recommendations,
     get_analyst_recommendations_summary,
     get_ticker,
+    get_technical_signals,
 )
 from StockPrism.utils.logger import get_logger
 from langgraph.checkpoint.memory import MemorySaver
@@ -48,6 +49,7 @@ ALL_TOOLS = [
     get_analyst_recommendations,
     get_analyst_recommendations_summary,
     get_ticker,
+    get_technical_signals,
 ]
 
 
@@ -193,7 +195,7 @@ async def _log_llm_response(response: httpx.Response):
         )
 
 
-def build_agent():
+def build_agent(checkpointer=None, system_prompt=None):
     """Build the LangGraph agent with fallback credentials if unconfigured."""
     config = get_effective_llm_config()
     if config["provider"] == "Unconfigured":
@@ -227,12 +229,16 @@ def build_agent():
         http_async_client=http_client,
     )
 
+    effective_checkpointer = checkpointer if checkpointer is not None else MemorySaver()
+
     created_agent = create_agent(
         model,
         tools=ALL_TOOLS,
-        checkpointer=MemorySaver(),
+        checkpointer=effective_checkpointer,
+        system_prompt=system_prompt,
     )
     return created_agent
+
 
 
 agent = build_agent()
