@@ -3,11 +3,14 @@ import {
   fetchStockQuote,
   fetchStockHistory,
   fetchTechnicalSignal,
+  DEFAULT_SIGNAL_CONFIG,
   type StockQuoteResponse,
   type HistoricalPoint,
   type TechnicalSignalResponse,
+  type SignalConfig,
 } from '../services/marketApi'
 import { watchlistService } from '../services/watchlistService'
+import { signalGroupService } from '../services/signalGroupService'
 import { PriceChart, type Timeframe } from './PriceChart'
 import { TechnicalSignalCard } from './TechnicalSignalCard'
 
@@ -40,6 +43,8 @@ export const StockDetail: React.FC<StockDetailProps> = ({
   const [isWatched, setIsWatched] = useState(() => watchlistService.isWatched(symbol))
   const [currentSymbol, setCurrentSymbol] = useState(symbol)
   const [currentPeriod, setCurrentPeriod] = useState(period)
+  const [signalConfig, setSignalConfig] = useState<SignalConfig>(() => signalGroupService.getActiveConfig())
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(() => signalGroupService.getActiveGroupId())
 
   // Adjust state during render when props change (React-recommended pattern)
   if (currentSymbol !== symbol) {
@@ -114,12 +119,13 @@ export const StockDetail: React.FC<StockDetailProps> = ({
     }
   }, [symbol, period])
 
-  // Fetch Technical Signals on symbol change
+  // Fetch Technical Signals on symbol or active signal config change
   useEffect(() => {
     let isCancelled = false
     const controller = new AbortController()
+    const isDefault = signalGroupService.configsEqual(signalConfig, DEFAULT_SIGNAL_CONFIG)
 
-    fetchTechnicalSignal(symbol, controller.signal)
+    fetchTechnicalSignal(symbol, controller.signal, isDefault ? undefined : signalConfig)
       .then(data => {
         if (!isCancelled) {
           setSignalData(data)
@@ -138,7 +144,18 @@ export const StockDetail: React.FC<StockDetailProps> = ({
       isCancelled = true
       controller.abort()
     }
-  }, [symbol])
+  }, [symbol, signalConfig])
+
+  const handleApplySignalConfig = (nextConfig: SignalConfig, nextGroupId: string | null) => {
+    signalGroupService.saveActiveConfig(nextConfig)
+    signalGroupService.setActiveGroupId(nextGroupId)
+    setActiveGroupId(nextGroupId)
+    if (!signalGroupService.configsEqual(signalConfig, nextConfig)) {
+      setLoadingSignal(true)
+      setErrorSignal(null)
+      setSignalConfig(nextConfig)
+    }
+  }
 
   const toggleWatchlist = () => {
     if (isWatched) {
@@ -278,6 +295,9 @@ export const StockDetail: React.FC<StockDetailProps> = ({
         signalData={signalData}
         loading={loadingSignal}
         error={errorSignal}
+        signalConfig={signalConfig}
+        activeGroupId={activeGroupId}
+        onApplyConfig={handleApplySignalConfig}
         onAskAI={onAskAI}
       />
     </div>

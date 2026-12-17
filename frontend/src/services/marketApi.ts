@@ -128,6 +128,68 @@ export async function searchStocks(query: string, signal?: AbortSignal): Promise
 export type TechnicalSignalType = 'BUY_CANDIDATE' | 'SELL_CANDIDATE' | 'HOLD' | 'AVOID' | 'UNAVAILABLE'
 export type SignalCategoryType = 'ENTRY_CANDIDATE' | 'EXIT_SIGNAL' | 'NEUTRAL_OBSERVATION' | 'DATA_INSUFFICIENT'
 
+export interface SignalConfig {
+  use_ema_short: boolean
+  use_sma_medium: boolean
+  use_sma_long: boolean
+  use_rsi: boolean
+  use_macd: boolean
+  use_volume: boolean
+  use_atr: boolean
+
+  ema_short_period: number
+  sma_medium_period: number
+  sma_long_period: number
+
+  rsi_period: number
+  rsi_oversold: number
+  rsi_constructive_min: number
+  rsi_overbought: number
+
+  macd_fast: number
+  macd_slow: number
+  macd_signal: number
+
+  volume_period: number
+  volume_min_ratio: number
+  volume_require_confirmation: boolean
+
+  atr_period: number
+  atr_max_volatility_ratio: number
+  atr_avoid_high_volatility: boolean
+}
+
+export const DEFAULT_SIGNAL_CONFIG: SignalConfig = {
+  use_ema_short: true,
+  use_sma_medium: true,
+  use_sma_long: true,
+  use_rsi: true,
+  use_macd: true,
+  use_volume: true,
+  use_atr: true,
+
+  ema_short_period: 20,
+  sma_medium_period: 50,
+  sma_long_period: 200,
+
+  rsi_period: 14,
+  rsi_oversold: 30,
+  rsi_constructive_min: 40,
+  rsi_overbought: 70,
+
+  macd_fast: 12,
+  macd_slow: 26,
+  macd_signal: 9,
+
+  volume_period: 20,
+  volume_min_ratio: 1.0,
+  volume_require_confirmation: false,
+
+  atr_period: 14,
+  atr_max_volatility_ratio: 0.05,
+  atr_avoid_high_volatility: false,
+}
+
 export interface TechnicalIndicatorValues {
   current_price: number
   sma_20?: number | null
@@ -169,11 +231,39 @@ export interface TechnicalSignalResponse {
   risks: string[]
   invalidation_conditions: string[]
   data_quality: DataQualityReport
+  applied_config?: SignalConfig
+  active_signals?: string[]
   disclaimer: string
 }
 
-export async function fetchTechnicalSignal(symbol: string, signal?: AbortSignal): Promise<TechnicalSignalResponse> {
+export async function fetchTechnicalSignal(
+  symbol: string,
+  signal?: AbortSignal,
+  config?: SignalConfig
+): Promise<TechnicalSignalResponse> {
   const baseUrl = getApiBaseUrl()
+  if (config) {
+    const res = await fetch(`${baseUrl}/api/signals/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol: symbol.trim(), config }),
+      signal,
+    })
+    if (!res.ok) {
+      let detail = `Failed to fetch technical signals for ${symbol} (HTTP ${res.status})`
+      try {
+        const errBody = await res.json()
+        if (errBody?.detail) {
+          detail = typeof errBody.detail === 'string' ? errBody.detail : JSON.stringify(errBody.detail)
+        }
+      } catch {
+        // Ignore JSON parse failure
+      }
+      throw new Error(detail)
+    }
+    return res.json()
+  }
+
   const res = await fetch(`${baseUrl}/api/signals/analyze?symbol=${encodeURIComponent(symbol.trim())}`, { signal })
   if (!res.ok) {
     throw new Error(`Failed to fetch technical signals for ${symbol} (HTTP ${res.status})`)

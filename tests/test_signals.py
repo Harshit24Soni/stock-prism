@@ -10,6 +10,7 @@ from StockPrism.signals.models import (
     SignalTypeEnum,
     IndicatorValues,
     DataQuality,
+    SignalConfig,
 )
 from StockPrism.signals.indicators import (
     calculate_sma,
@@ -416,3 +417,174 @@ class TestSignalAPIAndToolIntegration(unittest.TestCase):
         self.assertIn("signal", tool_result)
         self.assertIn("indicators", tool_result)
         self.assertAlmostEqual(tool_result["indicators"]["current_price"], c[-1], places=2)
+
+
+class TestCustomSignalConfigurations(unittest.TestCase):
+    """Tests ensuring altered signal selections and parameters alter rules, summaries, and decisions."""
+
+    def test_disabling_failing_signal_updates_decision_and_summary(self):
+        dq = DataQuality(total_bars=250, valid_bars=250, has_sufficient_history_for_sma200=True)
+        # Price above EMA20 & SMA50 & SMA200 and RSI=58, but MACD is bearish
+        indicators = IndicatorValues(
+            current_price=150.0,
+            sma_20=146.0,
+            sma_50=140.0,
+            sma_200=120.0,
+            ema_20=145.0,
+            ema_50=138.0,
+            rsi_14=58.0,
+            macd=0.5,
+            macd_signal=1.2,
+            macd_histogram=-0.7,
+            atr_14=3.0,
+            volume=120000,
+            volume_sma_20=100000.0,
+            volume_ratio=1.2,
+        )
+        # Default config includes MACD -> bearish MACD prevents BUY -> HOLD
+        sig_default, _, _, _, ev_default, _, _, _ = evaluate_rules(indicators, dq)
+        self.assertEqual(sig_default, TechnicalSignalEnum.HOLD)
+
+        # Custom config disables MACD -> remaining active signals are bullish -> BUY_CANDIDATE
+        cfg_no_macd = SignalConfig(use_macd=False)
+        sig_custom, _, sat, unsat, ev_custom, _, _, inv_custom = evaluate_rules(
+            indicators, dq, config=cfg_no_macd
+        )
+        self.assertEqual(sig_custom, TechnicalSignalEnum.BUY_CANDIDATE)
+        self.assertNotIn("MACD_BULLISH_CROSS", sat)
+        self.assertNotIn("MACD_BEARISH_CROSS", sat)
+        self.assertNotIn("MACD_BEARISH_CROSS", unsat)
+        self.assertFalse(any("MACD" in line for line in ev_custom))
+        self.assertFalse(any("MACD" in line for line in inv_custom))
+
+    def test_custom_rsi_threshold_alters_buy_to_hold(self):
+        dq = DataQuality(total_bars=250, valid_bars=250, has_sufficient_history_for_sma200=True)
+        indicators = IndicatorValues(
+            current_price=150.0,
+            sma_20=146.0,
+            sma_50=140.0,
+            sma_200=120.0,
+            ema_20=145.0,
+            ema_50=138.0,
+            rsi_14=65.0,
+            macd=2.5,
+            macd_signal=1.2,
+            macd_histogram=1.3,
+            atr_14=3.0,
+            volume=120000,
+            volume_sma_20=100000.0,
+            volume_ratio=1.2,
+        )
+        # Default RSI cap 70 -> BUY_CANDIDATE
+        sig_default, _, _, _, _, _, _, _ = evaluate_rules(indicators, dq)
+        self.assertEqual(sig_default, TechnicalSignalEnum.BUY_CANDIDATE)
+
+        # Tighter overbought threshold 60 -> RSI 65 is overbought -> HOLD & summary cites (> 60)
+        cfg_strict_rsi = SignalConfig(rsi_overbought=60.0)
+        sig_custom, _, sat, _, ev, _, _, _ = evaluate_rules(indicators, dq, config=cfg_strict_rsi)
+        self.assertEqual(sig_custom, TechnicalSignalEnum.HOLD)
+        self.assertIn("RSI_OVERBOUGHT", sat)
+        self.assertTrue(any("> 60" in line for line in ev))
+
+    def test_volume_and_atr_gates_alter_recommendation(self):
+        dq = DataQuality(total_bars=250, valid_bars=250, has_sufficient_history_for_sma200=True)
+        indicators = IndicatorValues(
+            current_price=100.0,
+            sma_20=98.0,
+            sma_50=95.0,
+            sma_200=90.0,
+            ema_20=97.0,
+            ema_50=94.0,
+            rsi_14=55.0,
+            macd=1.5,
+            macd_signal=0.8,
+            macd_histogram=0.7,
+            atr_14=6.0,  # 6% > 4%
+            volume=70000,
+            volume_sma_20=100000.0,
+            volume_ratio=0.7,
+        )
+        # Require volume >= 1.0x -> blocks BUY -> HOLD
+        cfg_vol = SignalConfig(volume_require_confirmation=True)
+        sig_vol, _, _, _, _, ca_vol, _, _ = evaluate_rules(indicators, dq, config=cfg_vol)
+        self.assertEqual(sig_vol, TechnicalSignalEnum.HOLD)
+        self.assertTrue(any("Volume ratio" in c for c in ca_vol))
+
+        # Avoid high volatility (> 4%) -> AVOID
+        cfg_atr = SignalConfig(atr_max_volatility_ratio=0.04, atr_avoid_high_volatility=True)
+        sig_atr, _, _, _, ev_atr, _, _, _ = evaluate_rules(indicators, dq, config=cfg_atr)
+        self.assertEqual(sig_atr, TechnicalSignalEnum.AVOID)
+        self.assertTrue(any("ATR/Price" in e for e in ev_atr))
+
+    def test_all_signals_disabled_returns_unavailable(self):
+        dq = DataQuality(total_bars=60, valid_bars=60, has_sufficient_history_for_sma200=False)
+        indicators = IndicatorValues(current_price=100.0)
+        cfg_none = SignalConfig(
+            use_ema_short=False,
+            use_sma_medium=False,
+            use_sma_long=False,
+            use_rsi=False,
+            use_macd=False,
+            use_volume=False,
+            use_atr=False,
+        )
+        sig, sig_type, _, unsat, _, _, _, _ = evaluate_rules(indicators, dq, config=cfg_none)
+        self.assertEqual(sig, TechnicalSignalEnum.UNAVAILABLE)
+        self.assertEqual(sig_type, SignalTypeEnum.DATA_INSUFFICIENT)
+        self.assertIn("AT_LEAST_ONE_SIGNAL_ENABLED", unsat)
+
+    @patch("StockPrism.signals.engine.fetch_historical_ohlcv")
+    def test_post_analyze_endpoint_with_custom_config(self, mock_fetch):
+        dates = pd.date_range("2025-01-01", periods=120)
+        c = [100.0 + i * 0.4 for i in range(120)]
+        mock_df = pd.DataFrame(
+            {
+                "Close": c,
+                "High": [p + 1.5 for p in c],
+                "Low": [p - 1.5 for p in c],
+                "Open": [p - 0.2 for p in c],
+                "Volume": [100000] * 120,
+            },
+            index=dates,
+        )
+        mock_fetch.return_value = (mock_df, "Custom Config Corp")
+        client = TestClient(app)
+
+        payload = {
+            "symbol": "CUSTOM",
+            "config": {
+                "use_ema_short": True,
+                "use_sma_medium": True,
+                "use_sma_long": False,
+                "use_rsi": True,
+                "use_macd": False,
+                "use_volume": True,
+                "use_atr": False,
+                "ema_short_period": 9,
+                "sma_medium_period": 25,
+                "rsi_period": 10,
+                "rsi_oversold": 25.0,
+                "rsi_constructive_min": 40.0,
+                "rsi_overbought": 80.0,
+            },
+        }
+        res = client.post("/api/signals/analyze", json=payload)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["ticker"], "CUSTOM")
+        self.assertIsNone(data["indicators"]["macd"])
+        self.assertIsNone(data["indicators"]["atr_14"])
+        self.assertIsNone(data["indicators"]["sma_200"])
+        self.assertIsNotNone(data["indicators"]["ema_20"])
+        self.assertIn("EMA (9)", data["active_signals"])
+        self.assertIn("SMA (25)", data["active_signals"])
+        self.assertIn("RSI (10)", data["active_signals"])
+        self.assertIn("PRICE_ABOVE_EMA9", data["satisfied_rules"])
+        self.assertIn("PRICE_ABOVE_SMA25", data["satisfied_rules"])
+
+        # Invalid MACD config (fast >= slow) should return 422
+        bad_res = client.post(
+            "/api/signals/analyze",
+            json={"symbol": "CUSTOM", "config": {"macd_fast": 30, "macd_slow": 12}},
+        )
+        self.assertEqual(bad_res.status_code, 422)
