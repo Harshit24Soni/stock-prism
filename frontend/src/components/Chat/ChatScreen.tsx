@@ -1,3 +1,4 @@
+import '@crayonai/react-ui/styles/index.css';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { C1Chat, ThemeProvider, useThreadListManager, useThreadManager } from '@thesysai/genui-sdk';
 import { ChatControls } from './ChatControls';
@@ -24,20 +25,35 @@ interface ChatScreenProps {
 export const ChatScreen: React.FC<ChatScreenProps> = () => {
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [loadingThreads, setLoadingThreads] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const initialRestoreDoneRef = useRef(false);
+  const loadSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Load threads list from backend
   const loadThreads = useCallback(async () => {
     setLoadingThreads(true);
     try {
       const data = await fetchThreads();
-      setThreads(data);
+      if (isMountedRef.current) {
+        setThreads(data);
+        setLoadError(null);
+      }
       return data;
     } catch (err) {
       console.warn('Could not load threads:', err);
       return [];
     } finally {
-      setLoadingThreads(false);
+      if (isMountedRef.current) {
+        setLoadingThreads(false);
+      }
     }
   }, []);
 
@@ -99,8 +115,22 @@ export const ChatScreen: React.FC<ChatScreenProps> = () => {
       // Message updated callback
     },
     loadThread: async (threadId: string) => {
-      const detail = await getThreadDetail(threadId);
-      return toGenUIMessages(detail.messages);
+      const seq = ++loadSeqRef.current;
+      try {
+        const detail = await getThreadDetail(threadId);
+        // Guard against stale response overwriting newer thread selection
+        if (seq !== loadSeqRef.current || !isMountedRef.current) {
+          return [];
+        }
+        setLoadError(null);
+        return toGenUIMessages(detail.messages || []);
+      } catch (err) {
+        console.error('Failed to load conversation history:', err);
+        if (seq === loadSeqRef.current && isMountedRef.current) {
+          setLoadError('Unable to load conversation messages. Please retry or start a new chat.');
+        }
+        return [];
+      }
     },
     processMessage: async ({ threadId, messages, responseId, abortController }: any) => {
       const lastUserMsg = messages[messages.length - 1];
@@ -127,19 +157,23 @@ export const ChatScreen: React.FC<ChatScreenProps> = () => {
     },
   });
 
-  // Auto-restore active conversation on initial load or refresh
+  const threadListManagerRef = useRef(threadListManager);
+  threadListManagerRef.current = threadListManager;
+
+  // Auto-restore active conversation once on initial mount
   useEffect(() => {
     let mounted = true;
     loadThreads().then((data) => {
       if (!mounted || initialRestoreDoneRef.current) return;
       initialRestoreDoneRef.current = true;
 
+      const mgr = threadListManagerRef.current;
       const savedThreadId = localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY);
       if (savedThreadId && data.some((t) => t.id === savedThreadId)) {
-        threadListManager.selectThread(savedThreadId, true);
-      } else if (data.length > 0 && !threadListManager.selectedThreadId) {
+        mgr.selectThread(savedThreadId, true);
+      } else if (data.length > 0 && !mgr.selectedThreadId) {
         // Automatically select most recent conversation on fresh load
-        threadListManager.selectThread(data[0].id, true);
+        mgr.selectThread(data[0].id, true);
         try {
           localStorage.setItem(ACTIVE_THREAD_STORAGE_KEY, data[0].id);
         } catch {
@@ -151,7 +185,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = () => {
     return () => {
       mounted = false;
     };
-  }, [loadThreads, threadListManager]);
+  }, [loadThreads]);
 
   const handleSelectThread = useCallback(
     (threadId: string) => {
@@ -208,6 +242,11 @@ export const ChatScreen: React.FC<ChatScreenProps> = () => {
 
       {/* Main Full-Width Conversation Area */}
       <div className="prism-chat-canvas">
+        {loadError && (
+          <div className="prism-alert prism-alert--warning" style={{ margin: '0.75rem 1rem' }} role="alert">
+            <span>⚠️ {loadError}</span>
+          </div>
+        )}
         <ThemeProvider mode="dark">
           <C1Chat
             threadListManager={threadListManager}

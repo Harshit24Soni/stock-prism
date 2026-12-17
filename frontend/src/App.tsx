@@ -1,13 +1,16 @@
 import './App.css'
-import '@crayonai/react-ui/styles/index.css'
-import { useState, useCallback, useRef, useEffect, Component, type ErrorInfo, type ReactNode } from 'react'
+import { useState, useCallback, useRef, useEffect, lazy, Suspense, Component, type ErrorInfo, type ReactNode } from 'react'
 import { Navigation, type ActiveTab } from './components/Navigation'
 import { MarketOverview } from './components/MarketOverview'
 import { StockSearch } from './components/StockSearch'
 import { StockDetail } from './components/StockDetail'
 import { WatchlistView } from './components/WatchlistView'
-import { ChatScreen } from './components/Chat/ChatScreen'
 import { fetchMarketOverview, type MarketOverviewResponse } from './services/marketApi'
+
+// Lazy-load the heavy GenUI Chat bundle so Dashboard initial startup renders immediately
+const ChatScreen = lazy(() =>
+  import('./components/Chat/ChatScreen').then((m) => ({ default: m.ChatScreen }))
+)
 
 // Helper to sanitize error text so secrets, tokens, or environment keys are never exposed in UI
 function sanitizeError(text?: string | null): string {
@@ -46,6 +49,10 @@ class ChatErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState
     this.setState({ errorInfo })
   }
 
+  handleRetry = () => {
+    this.setState({ hasError: false, error: null, errorInfo: null })
+  }
+
   handleReload = () => {
     this.setState({ hasError: false, error: null, errorInfo: null })
     window.location.reload()
@@ -81,21 +88,38 @@ class ChatErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState
               <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{sanitizedStack}</pre>
             </details>
           )}
-          <button
-            onClick={this.handleReload}
-            style={{
-              padding: '0.75rem 1.5rem',
-              backgroundColor: '#3b82f6',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              fontWeight: 500,
-              fontSize: '1rem'
-            }}
-          >
-            Reload Chat
-          </button>
+          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+            <button
+              onClick={this.handleRetry}
+              style={{
+                padding: '0.75rem 1.5rem',
+                backgroundColor: '#3b82f6',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                fontWeight: 500,
+                fontSize: '1rem'
+              }}
+            >
+              Retry Chat
+            </button>
+            <button
+              onClick={this.handleReload}
+              style={{
+                padding: '0.75rem 1.5rem',
+                backgroundColor: 'rgba(255,255,255,0.1)',
+                color: '#ffffff',
+                border: '1px solid rgba(255,255,255,0.2)',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                fontWeight: 500,
+                fontSize: '1rem'
+              }}
+            >
+              Reload App
+            </button>
+          </div>
         </div>
       )
     }
@@ -138,56 +162,63 @@ function useMessageSender() {
     // Set flag to prevent sidebar toggle
     document.body.setAttribute('data-programmatic-interaction', 'true')
 
-    // Small delay to ensure C1Chat is ready
-    setTimeout(() => {
+    const startTime = Date.now()
+    const attemptSend = () => {
       const inputElement = document.querySelector(
-        'textarea, input[type="text"], [contenteditable="true"]'
-      ) as HTMLTextAreaElement | HTMLInputElement | HTMLElement
+        '.prism-chat-canvas textarea, .prism-chat-canvas input[type="text"], .prism-chat-canvas [contenteditable="true"]'
+      ) as HTMLTextAreaElement | HTMLInputElement | HTMLElement | null
 
-      if (inputElement) {
-        if ('value' in inputElement) {
-          const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
-            inputElement instanceof HTMLTextAreaElement
-              ? window.HTMLTextAreaElement.prototype
-              : window.HTMLInputElement.prototype,
-            'value'
-          )?.set
+      if (!inputElement) {
+        if (Date.now() - startTime < 5000) {
+          setTimeout(attemptSend, 50)
+          return
+        }
+        document.body.removeAttribute('data-programmatic-interaction')
+        isSubmittingRef.current = false
+        return
+      }
 
-          if (nativeInputValueSetter) {
-            nativeInputValueSetter.call(inputElement, text)
+      if ('value' in inputElement) {
+        const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+          inputElement instanceof HTMLTextAreaElement
+            ? window.HTMLTextAreaElement.prototype
+            : window.HTMLInputElement.prototype,
+          'value'
+        )?.set
+
+        if (nativeInputValueSetter) {
+          nativeInputValueSetter.call(inputElement, text)
+        }
+
+        inputElement.dispatchEvent(new Event('input', { bubbles: true }))
+        inputElement.dispatchEvent(new Event('change', { bubbles: true }))
+      } else if (inputElement.isContentEditable) {
+        inputElement.textContent = text
+        inputElement.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+
+      setTimeout(() => {
+        const sendButton = document.querySelector(
+          '.prism-chat-canvas button[type="submit"], .prism-chat-canvas button[aria-label*="send" i], .prism-chat-canvas button[data-testid*="send" i]'
+        ) as HTMLButtonElement | null
+
+        if (sendButton) {
+          sendButton.click()
+        } else {
+          const form = inputElement.closest('form')
+          if (form) {
+            form.requestSubmit()
           }
-
-          inputElement.dispatchEvent(new Event('input', { bubbles: true }))
-          inputElement.dispatchEvent(new Event('change', { bubbles: true }))
-        } else if (inputElement.isContentEditable) {
-          inputElement.textContent = text
-          inputElement.dispatchEvent(new Event('input', { bubbles: true }))
         }
 
         setTimeout(() => {
-          const sendButton = document.querySelector(
-            'button[type="submit"], button[aria-label*="send" i], button[data-testid*="send" i]'
-          ) as HTMLButtonElement
+          document.body.removeAttribute('data-programmatic-interaction')
+          isSubmittingRef.current = false
+        }, 1500)
+      }, 200)
+    }
 
-          if (sendButton) {
-            sendButton.click()
-          } else {
-            const form = inputElement.closest('form')
-            if (form) {
-              form.requestSubmit()
-            }
-          }
-
-          setTimeout(() => {
-            document.body.removeAttribute('data-programmatic-interaction')
-            isSubmittingRef.current = false
-          }, 1500)
-        }, 300)
-      } else {
-        document.body.removeAttribute('data-programmatic-interaction')
-        isSubmittingRef.current = false
-      }
-    }, 150)
+    setTimeout(attemptSend, 50)
   }, [])
 
   return sendMessage
@@ -196,6 +227,7 @@ function useMessageSender() {
 // Main App Component
 function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard')
+  const [chatMounted, setChatMounted] = useState(false)
   const [selectedSymbol, setSelectedSymbol] = useState<string>('RELIANCE.NS')
 
   // Market Overview State
@@ -246,6 +278,20 @@ function App() {
     return () => {
       ignore = true
     }
+  }, [])
+
+  // Mount ChatScreen once visited (and preload chunk cleanly when browser is idle)
+  useEffect(() => {
+    if (activeTab === 'chat' && !chatMounted) {
+      setChatMounted(true)
+    }
+  }, [activeTab, chatMounted])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void import('./components/Chat/ChatScreen')
+    }, 1200)
+    return () => clearTimeout(timer)
   }, [])
 
   const handleStockSelected = (symbol: string) => {
@@ -448,9 +494,19 @@ function App() {
           style={{ display: activeTab === 'chat' ? 'flex' : 'none' }}
           ref={chatContainerRef}
         >
-          <ChatErrorBoundary>
-            <ChatScreen />
-          </ChatErrorBoundary>
+          {chatMounted && (
+            <ChatErrorBoundary>
+              <Suspense
+                fallback={
+                  <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-dim)' }}>
+                    Loading AI Research Chat...
+                  </div>
+                }
+              >
+                <ChatScreen />
+              </Suspense>
+            </ChatErrorBoundary>
+          )}
         </div>
       </main>
     </div>

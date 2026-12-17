@@ -2,29 +2,7 @@ import os
 import time
 import httpx
 from dotenv import load_dotenv
-from langchain_openai import ChatOpenAI
-from StockPrism.utils.tools import (
-    get_stock_price,
-    get_historical_data,
-    get_stock_news,
-    get_balance_sheet,
-    get_income_statement,
-    get_cash_flow,
-    get_company_info,
-    get_dividends,
-    get_splits,
-    get_institutional_holders,
-    get_major_shareholders,
-    get_mutual_fund_holders,
-    get_insider_transactions,
-    get_analyst_recommendations,
-    get_analyst_recommendations_summary,
-    get_ticker,
-    get_technical_signals,
-)
 from StockPrism.utils.logger import get_logger
-from langgraph.checkpoint.memory import MemorySaver
-from langchain.agents import create_agent
 
 load_dotenv()
 logger = get_logger(__name__)
@@ -32,25 +10,56 @@ logger = get_logger(__name__)
 # Default Groq model with verified availability, tool calling, and streaming support
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 
-ALL_TOOLS = [
-    get_stock_price,
-    get_historical_data,
-    get_stock_news,
-    get_balance_sheet,
-    get_income_statement,
-    get_cash_flow,
-    get_company_info,
-    get_dividends,
-    get_splits,
-    get_institutional_holders,
-    get_major_shareholders,
-    get_mutual_fund_holders,
-    get_insider_transactions,
-    get_analyst_recommendations,
-    get_analyst_recommendations_summary,
-    get_ticker,
-    get_technical_signals,
-]
+
+def get_all_tools():
+    """Lazily import and return the 17 agent tools to keep server startup instantaneous."""
+    from StockPrism.utils.tools import (
+        get_stock_price,
+        get_historical_data,
+        get_stock_news,
+        get_balance_sheet,
+        get_income_statement,
+        get_cash_flow,
+        get_company_info,
+        get_dividends,
+        get_splits,
+        get_institutional_holders,
+        get_major_shareholders,
+        get_mutual_fund_holders,
+        get_insider_transactions,
+        get_analyst_recommendations,
+        get_analyst_recommendations_summary,
+        get_ticker,
+        get_technical_signals,
+    )
+
+    return [
+        get_stock_price,
+        get_historical_data,
+        get_stock_news,
+        get_balance_sheet,
+        get_income_statement,
+        get_cash_flow,
+        get_company_info,
+        get_dividends,
+        get_splits,
+        get_institutional_holders,
+        get_major_shareholders,
+        get_mutual_fund_holders,
+        get_insider_transactions,
+        get_analyst_recommendations,
+        get_analyst_recommendations_summary,
+        get_ticker,
+        get_technical_signals,
+    ]
+
+
+def __getattr__(name: str):
+    if name == "ALL_TOOLS":
+        tools = get_all_tools()
+        globals()["ALL_TOOLS"] = tools
+        return tools
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def get_effective_llm_config():
@@ -197,6 +206,10 @@ async def _log_llm_response(response: httpx.Response):
 
 def build_agent(checkpointer=None, system_prompt=None):
     """Build the LangGraph agent with fallback credentials if unconfigured."""
+    from langchain_openai import ChatOpenAI
+    from langgraph.checkpoint.memory import MemorySaver
+    from langchain.agents import create_agent
+
     config = get_effective_llm_config()
     if config["provider"] == "Unconfigured":
         logger.warning(
@@ -233,13 +246,35 @@ def build_agent(checkpointer=None, system_prompt=None):
 
     created_agent = create_agent(
         model,
-        tools=ALL_TOOLS,
+        tools=get_all_tools(),
         checkpointer=effective_checkpointer,
         system_prompt=system_prompt,
     )
     return created_agent
 
 
+class _LazyAgentProxy:
+    """Defers LLM client and LangGraph agent compilation until first use or background warmup."""
 
-agent = build_agent()
-logger.info("Agent Initiated Successfully")
+    def __init__(self):
+        self._agent = None
+
+    def set_agent(self, compiled_agent) -> None:
+        self._agent = compiled_agent
+
+    def _ensure_agent(self):
+        if self._agent is None:
+            self._agent = build_agent()
+            logger.info("Agent Initiated Successfully")
+        return self._agent
+
+    async def astream(self, *args, **kwargs):
+        compiled = self._ensure_agent()
+        async for item in compiled.astream(*args, **kwargs):
+            yield item
+
+    def __getattr__(self, name):
+        return getattr(self._ensure_agent(), name)
+
+
+agent = _LazyAgentProxy()

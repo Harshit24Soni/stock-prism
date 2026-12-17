@@ -1,6 +1,5 @@
 import datetime
 import pandas as pd
-import yfinance as yf
 from typing import Optional, Tuple
 from StockPrism.utils.tools import _run_with_timeout, DEFAULT_TOOL_TIMEOUT
 from StockPrism.utils.logger import get_logger
@@ -172,6 +171,7 @@ def fetch_historical_ohlcv(symbol: str, period: str = "1y") -> Tuple[pd.DataFram
     clean_sym = symbol.strip().upper()
 
     def _fetch():
+        import yfinance as yf
         t = yf.Ticker(clean_sym)
         # Period 1y gives ~252 trading bars, enough for 200 SMA
         hist = t.history(period=period, interval="1d")

@@ -1,6 +1,5 @@
 from fastapi import APIRouter, HTTPException, Query
 from StockPrism.signals.models import TechnicalSignalResponse
-from StockPrism.signals.engine import analyze_stock_signals
 from StockPrism.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -21,6 +20,8 @@ def analyze_technical_signals(
         raise HTTPException(status_code=400, detail="A valid ticker symbol must be provided.")
 
     try:
+        from StockPrism.signals.engine import analyze_stock_signals
+
         signal_response = analyze_stock_signals(clean_sym)
         return signal_response
     except TimeoutError:

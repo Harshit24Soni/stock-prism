@@ -46,15 +46,18 @@ function patchFile(filePath, label) {
     fs.writeFileSync(filePath, content, 'utf8');
     console.log(`[patch-sdk] Successfully wrote changes to ${label}`);
   }
+  return modified;
 }
 
 // 1. Patch original SDK distribution file
 const sdkIndexPath = path.join(__dirname, 'node_modules', '@thesysai', 'genui-sdk', 'dist', 'index.js');
-patchFile(sdkIndexPath, '@thesysai/genui-sdk dist/index.js');
+const didPatch = patchFile(sdkIndexPath, '@thesysai/genui-sdk dist/index.js');
 
-// 2. Clear Vite pre-bundled dependency cache if it exists so Vite re-bundles freshly from patched SDK
-const viteDir = path.join(__dirname, 'node_modules', '.vite');
-if (fs.existsSync(viteDir)) {
-  fs.rmSync(viteDir, { recursive: true, force: true });
-  console.log('[patch-sdk] Cleared Vite pre-bundled cache (.vite) to ensure patched SDK is loaded.');
+// 2. Clear Vite pre-bundled dependency cache only if SDK files were newly modified
+if (didPatch) {
+  const viteDir = path.join(__dirname, 'node_modules', '.vite');
+  if (fs.existsSync(viteDir)) {
+    fs.rmSync(viteDir, { recursive: true, force: true });
+    console.log('[patch-sdk] Cleared Vite pre-bundled cache (.vite) to ensure patched SDK is loaded.');
+  }
 }

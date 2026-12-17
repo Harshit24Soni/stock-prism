@@ -3,11 +3,16 @@ import os
 import time
 import urllib.parse
 import requests
-import yfinance as yf
 from langchain.tools import tool
 from StockPrism.utils.logger import get_logger
 
 logger = get_logger("Tools")
+
+
+def _get_yf():
+    """Lazily import yfinance to avoid blocking server startup."""
+    import yfinance as yf
+    return yf
 
 # Configurable timeout for external network/yfinance calls (defaults to 6.0 seconds)
 DEFAULT_TOOL_TIMEOUT = float(os.getenv("TOOL_TIMEOUT_SECONDS", "6.0"))
@@ -40,7 +45,7 @@ def _run_with_timeout(func, *args, timeout: float = DEFAULT_TOOL_TIMEOUT, **kwar
 def _fetch_ticker_attr(ticker: str, attr_name: str, timeout: float = DEFAULT_TOOL_TIMEOUT):
     """Safely fetch an attribute from a yfinance Ticker with a timeout."""
     def _fetch():
-        stock = yf.Ticker(ticker)
+        stock = _get_yf().Ticker(ticker)
         return getattr(stock, attr_name, None)
 
     return _run_with_timeout(_fetch, timeout=timeout)
@@ -86,7 +91,7 @@ def get_stock_price(ticker: str):
     start_time = time.time()
 
     def _fetch_price():
-        stock = yf.Ticker(ticker)
+        stock = _get_yf().Ticker(ticker)
         # Fast path via fast_info (avoids downloading huge full info dict)
         price = None
         try:
@@ -140,7 +145,7 @@ def get_historical_data(ticker: str, start_date: str, end_date: str):
     start_time = time.time()
     try:
         def _fetch_hist():
-            stock = yf.Ticker(ticker)
+            stock = _get_yf().Ticker(ticker)
             return stock.history(start=start_date, end=end_date)
 
         history_df = _run_with_timeout(_fetch_hist, timeout=DEFAULT_TOOL_TIMEOUT)
@@ -184,7 +189,7 @@ def get_stock_news(ticker: str):
     start_time = time.time()
     try:
         def _fetch_news():
-            stock = yf.Ticker(ticker)
+            stock = _get_yf().Ticker(ticker)
             return stock.news
 
         news = _run_with_timeout(_fetch_news, timeout=DEFAULT_TOOL_TIMEOUT)
@@ -330,7 +335,7 @@ def get_company_info(ticker: str):
     start_time = time.time()
     try:
         def _fetch_info():
-            stock = yf.Ticker(ticker)
+            stock = _get_yf().Ticker(ticker)
             return stock.info
 
         info = _run_with_timeout(_fetch_info, timeout=DEFAULT_TOOL_TIMEOUT)

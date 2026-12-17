@@ -9,9 +9,6 @@ import uvicorn
 from fastapi import FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from langchain_core.messages import SystemMessage, HumanMessage, AIMessageChunk
-from langgraph.errors import GraphRecursionError
-from openai import RateLimitError
 from config.config import RequestObject
 from StockPrism.components.agent import agent, build_agent, is_agent_configured, get_effective_llm_config
 from StockPrism.utils.logger import get_logger
@@ -43,19 +40,61 @@ SYSTEM_PROMPT = (
 )
 
 
+class _UnloadedError(Exception):
+    """Sentinel exception type before runtime LLM classes are lazily loaded."""
+
+
+_chat_runtime = None
+_warmup_task: Optional[asyncio.Task] = None
+
+
+def _load_chat_runtime_sync(checkpointer=None):
+    global _chat_runtime
+    if _chat_runtime is None:
+        from langchain_core.messages import HumanMessage, AIMessageChunk
+        from langgraph.errors import GraphRecursionError
+        from openai import RateLimitError
+
+        _chat_runtime = (HumanMessage, AIMessageChunk, GraphRecursionError, RateLimitError)
+    if checkpointer is not None:
+        built_agent = build_agent(checkpointer=checkpointer, system_prompt=SYSTEM_PROMPT)
+        agent.set_agent(built_agent)
+        logger.info("Durable agent checkpointer initialized successfully.")
+    return _chat_runtime
+
+
+async def _background_warmup(checkpointer):
+    try:
+        # Yield immediately so FastAPI/Uvicorn finishes startup and binds port first
+        await asyncio.sleep(0)
+        await asyncio.to_thread(_load_chat_runtime_sync, checkpointer)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logger.warning(f"Background agent warmup encountered an error: {exc}")
+
+
+async def _ensure_chat_runtime():
+    if _warmup_task is not None and not _warmup_task.done():
+        await _warmup_task
+    if _chat_runtime is None:
+        return await asyncio.to_thread(_load_chat_runtime_sync, None)
+    return _chat_runtime
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifecycle manager for application database, migrations, and LangGraph checkpointer."""
+    global _warmup_task
     logger.info("Initializing Stock Prism storage and checkpointer...")
     try:
         await db_manager.initialize()
         await run_migrations(db_manager)
         checkpointer = await init_checkpointer(db_manager)
 
-        # Rebuild agent with durable checkpointer and system prompt
-        global agent
-        agent = build_agent(checkpointer=checkpointer, system_prompt=SYSTEM_PROMPT)
-        logger.info("Durable agent checkpointer initialized successfully.")
+        # Warm up heavy LLM/LangGraph imports and agent graph asynchronously
+        # so the HTTP server begins listening within ~1 second.
+        _warmup_task = asyncio.create_task(_background_warmup(checkpointer))
     except Exception as e:
         logger.critical(f"Database/checkpointer initialization failed: {e}", exc_info=True)
         await db_manager.close()
@@ -64,6 +103,13 @@ async def lifespan(app: FastAPI):
     yield
 
     logger.info("Closing database and checkpointer connections...")
+    if _warmup_task is not None and not _warmup_task.done():
+        _warmup_task.cancel()
+        try:
+            await _warmup_task
+        except asyncio.CancelledError:
+            pass
+    _warmup_task = None
     try:
         await close_checkpointer()
     except Exception as e:
@@ -263,8 +309,11 @@ async def chat(request: RequestObject, x_session_token: Optional[str] = Header(N
         custom_markdown_opened = False
         full_response = ""
         msg_status = "completed"
+        GraphRecursionError = _UnloadedError
+        RateLimitError = _UnloadedError
 
         try:
+            HumanMessage, AIMessageChunk, GraphRecursionError, RateLimitError = await _ensure_chat_runtime()
             prompt_text = request.prompt.content if hasattr(request.prompt, "content") else str(request.prompt)
             if langfuse_client:
                 span = langfuse_client.start_observation(

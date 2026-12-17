@@ -1,7 +1,6 @@
 import datetime
 import os
 import requests
-import yfinance as yf
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from typing import List, Optional
@@ -122,6 +121,7 @@ def get_market_overview():
         sym = cfg["symbol"]
 
         def _fetch_index():
+            import yfinance as yf
             ticker = yf.Ticker(sym)
             # Fetch last 5 days to ensure at least 2 trading days are available
             hist = ticker.history(period="5d", interval="1d")
@@ -241,6 +241,7 @@ def get_stock_quote(symbol: str = Query(..., min_length=1, description="Ticker s
     clean_sym = symbol.strip().upper()
 
     def _fetch():
+        import yfinance as yf
         t = yf.Ticker(clean_sym)
         hist = t.history(period="5d", interval="1d")
         info = None
@@ -307,6 +308,7 @@ def get_stock_history(
     clean_sym = symbol.strip().upper()
 
     def _fetch():
+        import yfinance as yf
         t = yf.Ticker(clean_sym)
         hist = t.history(period=period, interval="1d")
         name = clean_sym
