@@ -37,7 +37,10 @@ export const PriceChart: React.FC<PriceChartProps> = ({
   const chartData = useMemo(() => {
     if (!points || points.length === 0) return null
 
-    const closes = points.map(p => p.close)
+    const validPoints = points.filter(p => typeof p?.close === 'number' && Number.isFinite(p.close))
+    if (validPoints.length === 0) return null
+
+    const closes = validPoints.map(p => p.close)
     const minClose = Math.min(...closes)
     const maxClose = Math.max(...closes)
     const range = maxClose - minClose || 1
@@ -45,8 +48,8 @@ export const PriceChart: React.FC<PriceChartProps> = ({
     const chartW = width - padLeft - padRight
     const chartH = height - padTop - padBottom
 
-    const coords = points.map((p, i) => {
-      const x = padLeft + (i / (points.length - 1 || 1)) * chartW
+    const coords = validPoints.map((p, i) => {
+      const x = padLeft + (i / (validPoints.length - 1 || 1)) * chartW
       const y = padTop + chartH - ((p.close - minClose) / range) * chartH
       return { x, y, point: p }
     })
@@ -59,7 +62,7 @@ export const PriceChart: React.FC<PriceChartProps> = ({
     const last = coords[coords.length - 1]
     const areaD = `${pathD} L ${last.x} ${height - padBottom} L ${first.x} ${height - padBottom} Z`
 
-    const isPositive = (points[points.length - 1]?.close || 0) >= (points[0]?.close || 0)
+    const isPositive = (validPoints[validPoints.length - 1]?.close || 0) >= (validPoints[0]?.close || 0)
 
     return { coords, pathD, areaD, minClose, maxClose, isPositive }
   }, [points])

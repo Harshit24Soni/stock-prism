@@ -49,9 +49,13 @@ export const MarketOverview: React.FC<MarketOverviewProps> = ({
 
       <div className="prism-market-overview__cards">
         {indices.map(index => {
-          const isPositive = index.change >= 0
+          const hasChange = typeof index.change === 'number' && Number.isFinite(index.change)
+          const hasPct = typeof index.percent_change === 'number' && Number.isFinite(index.percent_change)
+          const hasPrice = typeof index.price === 'number' && Number.isFinite(index.price)
+          const hasPrevClose = typeof index.previous_close === 'number' && Number.isFinite(index.previous_close)
+          const isPositive = (index.change ?? 0) >= 0
           const changeSign = isPositive ? '+' : ''
-          const trendIcon = isPositive ? '▲' : '▼'
+          const trendIcon = hasChange ? (isPositive ? '▲' : '▼') : '•'
 
           return (
             <div key={index.symbol} className="prism-index-card">
@@ -64,34 +68,34 @@ export const MarketOverview: React.FC<MarketOverviewProps> = ({
                   className={`prism-pill ${
                     isPositive ? 'prism-pill--positive' : 'prism-pill--negative'
                   }`}
-                  aria-label={`${index.name} ${isPositive ? 'up' : 'down'} ${index.percent_change}%`}
+                  aria-label={`${index.name} ${isPositive ? 'up' : 'down'} ${hasPct ? index.percent_change : 0}%`}
                 >
                   <span className="prism-pill__icon">{trendIcon}</span>
                   <span className="prism-pill__val">
-                    {changeSign}{index.percent_change.toFixed(2)}%
+                    {hasPct ? `${changeSign}${index.percent_change.toFixed(2)}%` : '—'}
                   </span>
                 </div>
               </div>
 
               <div className="prism-index-card__body">
                 <span className="prism-index-card__price">
-                  ₹{index.price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {hasPrice ? `₹${index.price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
                 </span>
                 <span
                   className={`prism-index-card__change ${
                     isPositive ? 'text-change-pos' : 'text-change-neg'
                   }`}
                 >
-                  {changeSign}{index.change.toFixed(2)} pts
+                  {hasChange ? `${changeSign}${index.change.toFixed(2)} pts` : '—'}
                 </span>
               </div>
 
               <div className="prism-index-card__footer">
                 <span className="prism-index-card__prev">
-                  Prev Close: ₹{index.previous_close.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  Prev Close: {hasPrevClose ? `₹${index.previous_close.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—'}
                 </span>
-                <span className="prism-index-card__ts" title={index.timestamp}>
-                  {index.timestamp.split(' ')[1] || index.timestamp}
+                <span className="prism-index-card__ts" title={index.timestamp || ''}>
+                  {index.timestamp ? (index.timestamp.split(' ')[1] || index.timestamp) : '—'}
                 </span>
               </div>
             </div>

@@ -160,14 +160,18 @@ export const WatchlistView: React.FC<WatchlistViewProps> = ({
                         <span className="prism-text-dim" title={error}>Unavailable</span>
                       ) : (
                         <span className="prism-price-val">
-                          {currSign}{quote?.price.toFixed(2)}
+                          {typeof quote?.price === 'number' && Number.isFinite(quote.price)
+                            ? `${currSign}${quote.price.toFixed(2)}`
+                            : typeof quote?.previous_close === 'number' && Number.isFinite(quote.previous_close)
+                            ? `${currSign}${quote.previous_close.toFixed(2)}`
+                            : '—'}
                         </span>
                       )}
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       {loading ? (
                         <span className="prism-text-dim">—</span>
-                      ) : quote ? (
+                      ) : quote && typeof quote.percent_change === 'number' && Number.isFinite(quote.percent_change) ? (
                         <span
                           className={`prism-pill ${
                             isPositive ? 'prism-pill--positive' : 'prism-pill--negative'

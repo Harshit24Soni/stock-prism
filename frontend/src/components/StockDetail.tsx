@@ -165,7 +165,12 @@ export const StockDetail: React.FC<StockDetailProps> = ({
   }
 
   const currSymbol = quote?.currency === 'USD' ? '$' : '₹'
-  const isPositive = (quote?.change || 0) >= 0
+  const formatNum = (val: number | null | undefined, digits = 2): string =>
+    typeof val === 'number' && Number.isFinite(val) ? val.toFixed(digits) : '—'
+  const hasPrice = typeof quote?.price === 'number' && Number.isFinite(quote.price)
+  const hasChange = typeof quote?.change === 'number' && Number.isFinite(quote.change)
+  const hasPctChange = typeof quote?.percent_change === 'number' && Number.isFinite(quote.percent_change)
+  const isPositive = (quote?.change ?? 0) >= 0
 
   return (
     <div className="prism-stock-detail">
@@ -210,16 +215,18 @@ export const StockDetail: React.FC<StockDetailProps> = ({
         <div className="prism-quote-strip">
           <div className="prism-quote-strip__price-box">
             <span className="prism-quote-strip__price">
-              {currSymbol}{quote.price.toFixed(2)}
+              {hasPrice ? `${currSymbol}${formatNum(quote.price)}` : (typeof quote.previous_close === 'number' && Number.isFinite(quote.previous_close) ? `${currSymbol}${formatNum(quote.previous_close)}` : '—')}
             </span>
             <div
               className={`prism-pill ${
                 isPositive ? 'prism-pill--positive' : 'prism-pill--negative'
               }`}
             >
-              <span>{isPositive ? '▲' : '▼'}</span>
+              <span>{hasChange ? (isPositive ? '▲' : '▼') : '•'}</span>
               <span>
-                {isPositive ? '+' : ''}{quote.change.toFixed(2)} ({isPositive ? '+' : ''}{quote.percent_change.toFixed(2)}%)
+                {hasChange
+                  ? `${isPositive ? '+' : ''}${formatNum(quote.change)} (${hasPctChange ? `${isPositive ? '+' : ''}${formatNum(quote.percent_change)}%` : '—'})`
+                  : 'Delayed / Prev Close'}
               </span>
             </div>
           </div>
@@ -227,23 +234,23 @@ export const StockDetail: React.FC<StockDetailProps> = ({
           <div className="prism-quote-strip__metrics">
             <div className="prism-metric-item">
               <span className="prism-metric-item__label">Open</span>
-              <span className="prism-metric-item__val">{currSymbol}{quote.open?.toFixed(2) || '—'}</span>
+              <span className="prism-metric-item__val">{typeof quote.open === 'number' && Number.isFinite(quote.open) ? `${currSymbol}${formatNum(quote.open)}` : '—'}</span>
             </div>
             <div className="prism-metric-item">
               <span className="prism-metric-item__label">Day High</span>
-              <span className="prism-metric-item__val">{currSymbol}{quote.day_high?.toFixed(2) || '—'}</span>
+              <span className="prism-metric-item__val">{typeof quote.day_high === 'number' && Number.isFinite(quote.day_high) ? `${currSymbol}${formatNum(quote.day_high)}` : '—'}</span>
             </div>
             <div className="prism-metric-item">
               <span className="prism-metric-item__label">Day Low</span>
-              <span className="prism-metric-item__val">{currSymbol}{quote.day_low?.toFixed(2) || '—'}</span>
+              <span className="prism-metric-item__val">{typeof quote.day_low === 'number' && Number.isFinite(quote.day_low) ? `${currSymbol}${formatNum(quote.day_low)}` : '—'}</span>
             </div>
             <div className="prism-metric-item">
               <span className="prism-metric-item__label">Prev Close</span>
-              <span className="prism-metric-item__val">{currSymbol}{quote.previous_close?.toFixed(2) || '—'}</span>
+              <span className="prism-metric-item__val">{typeof quote.previous_close === 'number' && Number.isFinite(quote.previous_close) ? `${currSymbol}${formatNum(quote.previous_close)}` : '—'}</span>
             </div>
             <div className="prism-metric-item">
               <span className="prism-metric-item__label">Timestamp</span>
-              <span className="prism-metric-item__val">{quote.timestamp.split(' ')[1] || quote.timestamp}</span>
+              <span className="prism-metric-item__val">{quote.timestamp ? (quote.timestamp.split(' ')[1] || quote.timestamp) : '—'}</span>
             </div>
           </div>
         </div>
